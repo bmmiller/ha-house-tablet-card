@@ -15,8 +15,8 @@ Everything is set in the dashboard YAML, so there is no need to edit the JavaScr
 | ![Full-screen forecast](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/forecast.png) | ![One room](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/room.png) | ![Cameras tab](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/cameras.png) |
 | **Calendar month** | **Calendar week** | **Climate while cooling** |
 | ![Calendar month view](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/calendar.png) | ![Calendar week view](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/calendar-week.png) | ![Climate tab in Auto while cooling](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/cooling.png) |
-| **Lists** | | |
-| ![Lists page](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/lists.png) | | |
+| **Lists** | **Thermostat PIN** | |
+| ![Lists page](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/lists.png) | ![Thermostat PIN page](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/thermostat-pin.png) | |
 
 Screenshots use sample data.
 
@@ -132,6 +132,46 @@ The Climate tab has a large thermostat like Home Assistant's own: the target on 
 While the system is heating, every thermostat tile turns orange with flames. While it is cooling, the tile turns blue with a spinning fan. This follows what the equipment is doing, not the selected mode, so a thermostat set to Heat stays dark while it is idle. The animation stops if the device asks for reduced motion.
 
 Set `name` under `climate` to change the heading from "Thermostat". Room sensors are shown as small readouts.
+
+#### Thermostat PIN
+
+You can ask for a PIN before anyone changes a thermostat from this card. It covers the temperature, the mode, and the details window, for every thermostat on the card. After the right PIN, changes are allowed until a minute passes without one. Five wrong PINs in a row block it for a minute.
+
+1. Put `climate_pin: "your PIN"` in `secrets.yaml`, digits only, keeping the quotes.
+2. Add this to `configuration.yaml` and restart. The label after `script` lets it sit beside your existing `script:` line.
+
+```yaml
+script climate_pin:
+  check_climate_pin:
+    alias: Check the thermostat PIN
+    mode: queued
+    trace:
+      stored_traces: 0   # don't keep typed PINs in the script's history
+    fields:
+      code:
+        description: The PIN typed on the tablet
+    sequence:
+      - variables:
+          expected_pin: !secret climate_pin
+      - variables:
+          result:
+            ok: "{{ (code | default('', true) | string) == (expected_pin | string) }}"
+      - stop: PIN checked
+        response_variable: result
+```
+
+3. Add the script to the card:
+
+```yaml
+        climate:
+          entity: climate.thermostat
+          pin: script.check_climate_pin
+          require_pin: true   # false turns the PIN off
+```
+
+Without `pin` or `require_pin`, no PIN is asked. `require_pin` can also be a toggle, such as `input_boolean.thermostat_pin`, so you can switch the PIN on and off from Home Assistant.
+
+The script keeps the PIN in Home Assistant and only answers yes or no. This stops changes on this card, not in other dashboards or the Home Assistant app.
 
 ### Calendar
 

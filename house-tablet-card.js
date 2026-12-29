@@ -470,6 +470,9 @@
   .nav button.sel{background:var(--ink);color:#12181d}
   .wide{border-radius:var(--r);background:var(--tile2);height:56px;padding:0 24px;font-weight:600;text-align:center}
   .wide.sure{background:#fff;color:#12181d}
+  .pinp{position:absolute;inset:0;z-index:4;background:rgba(8,11,14,.93);display:flex;align-items:center;justify-content:center;padding:16px}
+  .pinp>div{width:min(400px,100%);height:min(680px,100%);display:flex;flex-direction:column;gap:12px} .pinp h3{font-size:26px;text-align:center} .pinp .msg{min-height:24px;text-align:center;font-size:17px;line-height:1.25;color:var(--dim)} .pinp .msg.bad{color:var(--bad);font-weight:600}
+  .pinp .pad{grid-template-rows:repeat(5,minmax(0,1fr))} .pinp .pad button{background:var(--tile2);min-height:0} .pinp .pad .go{grid-column:span 2;background:var(--ink);color:#12181d;font-size:24px;font-weight:700} .pinp .pad .small{font-size:20px} .pinp .dots{background:var(--tile);flex:none}
   .toast{position:absolute;left:50%;bottom:110px;transform:translateX(-50%);background:#fff;color:#12181d;border-radius:14px;
     padding:16px 24px;font-weight:600;z-index:3;max-width:80%}
   @media (max-height:770px){.clock{font-size:44px}.alarm{padding:14px;gap:10px}.state ha-icon{--mdc-icon-size:36px}
@@ -558,6 +561,7 @@
       clearInterval(this._timer);
       this._pin = "";
       this._menus = false;
+      this._pinOk = 0;
       this._setFull(false);
       this._closeRing();
       this._closePage();
@@ -610,6 +614,7 @@
         this._room = null;
         this._page = {};
       }
+      if (this._pinAsk && !this._pinAsk.busy && now - this._lastTouch > 30000) this._pinAsk = null;
       if (this._sure && now > this._sure.until) this._sure = null;
       if (this._ring && now - Math.max(this._ring.at, this._ring.touched) > (this._c.doorbell?.seconds || 60) * 1000) this._closeRing();
       if (this._toast && now > this._toast.until) this._toast = null;
@@ -711,6 +716,10 @@
         this._digit(b.dataset.v); // on touch-down, so fast typing never drops a digit
         return;
       }
+      if (b.dataset.act === "pdigit") {
+        this._pinDigit(b.dataset.v);
+        return;
+      }
       if (b.dataset.more) {
         this._hx = e.clientX;
         this._hy = e.clientY;
@@ -747,6 +756,7 @@
         );
     }
     _closePage() {
+      this._pinAsk = null;
       const wx = this._wx;
       this._wx = null;
       this._cal = null;
@@ -1492,6 +1502,7 @@
       this._draw();
     }
     _key(e) {
+      if (this._pinAsk) return this._pinKey(e);
       if (!this._h || !this._armed(this._s(this._c.alarm.entity)?.state)) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const t = e.composedPath()[0];
@@ -1530,6 +1541,10 @@
         if (e.detail === 0) this._digit(v);
         return;
       }
+      if (act === "pdigit") {
+        if (e.detail === 0) this._pinDigit(v);
+        return;
+      }
       const go = {
         tab: () => {
           this._tab = v;
@@ -1556,12 +1571,16 @@
         toggle: () => this._call("homeassistant", "toggle", { entity_id: v }).catch(() => {}),
         lock: () => this._lock(v),
         cover: () => this._cover(v),
-        temp: () => this._temp(v, Number(b.dataset.d), b.dataset.side),
-        hvac: () => this._setMode(v, b.dataset.d),
+        temp: () => this._guard(() => this._temp(v, Number(b.dataset.d), b.dataset.side)),
+        hvac: () => this._guard(() => this._setMode(v, b.dataset.d)),
         side: () => (this._side[v] = b.dataset.d),
         hum: () => this._humidity(v, Number(b.dataset.d)),
         humpower: () => this._call("humidifier", this._s(v)?.state === "on" ? "turn_off" : "turn_on", { entity_id: v }).catch(() => {}),
-        more: () => this._more(v),
+        more: () => (v.startsWith("climate.") ? this._guard(() => this._more(v)) : this._more(v)),
+        pback: () => (this._pinAsk.val = this._pinAsk.val.slice(0, -1)),
+        pclear: () => (this._pinAsk.val = ""),
+        pclose: () => (this._pinAsk = null),
+        pok: () => this._pinCheck(),
         ringclose: () => this._closeRing(),
         forecast: () => this._openWx(),
         wxback: () => this._closePage(),
@@ -1657,6 +1676,96 @@
       const svc = st === "opening" || st === "closing" ? "stop_cover" : st === "closed" ? "open_cover" : "close_cover";
       this._call("cover", svc, { entity_id: id }).catch(() => {});
     }
+    /* ---------- thermostat PIN ---------- */
+    _pinNeeded() {
+      const c = this._c.climate || {};
+      if (c.pin == null && c.require_pin == null) return false;
+      const r = c.require_pin ?? true;
+      // A toggle in Home Assistant can switch the PIN on and off. If the toggle is missing, the PIN stays on.
+      return typeof r === "string" && r.includes(".") ? this._s(r)?.state !== "off" : ![false, "false", "off", "no"].includes(r);
+    }
+    /* Run a thermostat change, asking for the PIN first. It is asked again after a minute without changes. */
+    _guard(fn) {
+      if (!this._pinNeeded()) return fn();
+      if (Date.now() < (this._pinOk || 0)) {
+        this._pinOk = Date.now() + 60000;
+        return fn();
+      }
+      this._pinAsk = { val: "", fn, msg: "", busy: false };
+    }
+    _pinDigit(d) {
+      const p = this._pinAsk;
+      if (!p || p.busy || Date.now() < (this._pinWait || 0)) return;
+      p.msg = "";
+      if (p.val.length < 12) p.val += d;
+      this._draw();
+    }
+    _pinKey(e) {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (/^\d$/.test(e.key)) this._pinDigit(e.key);
+      else if (e.key === "Backspace") this._pinAsk.val = this._pinAsk.val.slice(0, -1);
+      else if (e.key === "Enter") this._pinCheck();
+      else if (e.key === "Escape") this._pinAsk = null;
+      else return;
+      e.preventDefault();
+      this._lastTouch = Date.now();
+      this._draw();
+    }
+    async _pinCheck() {
+      const p = this._pinAsk;
+      if (!p?.val || p.busy || Date.now() < (this._pinWait || 0)) return;
+      const want = String(this._c.climate.pin ?? "");
+      const script = /^script\.(\w+)$/.exec(want)?.[1];
+      let ok = false;
+      let broken = "";
+      if (script) {
+        // The PIN stays in Home Assistant. A script compares it and answers yes or no.
+        if (!this._s(want)) broken = `The PIN check isn't set up. ${want} doesn't exist.`;
+        else {
+          p.busy = true;
+          this._draw();
+          try {
+            const call = this._h.callWS({ type: "call_service", domain: "script", service: script, service_data: { code: p.val }, return_response: true });
+            const r = await Promise.race([call, new Promise((_, no) => setTimeout(no, 10000))]);
+            if (typeof r?.response?.ok !== "boolean") broken = `${want} didn't give an answer.`;
+            ok = r?.response?.ok === true;
+          } catch (_) {
+            broken = "Couldn't check the PIN. Try again.";
+          }
+          p.busy = false;
+          if (this._pinAsk !== p) return; // closed while waiting
+        }
+      } else if (!/^\d+$/.test(want)) broken = "The thermostat PIN in the dashboard settings must be digits.";
+      else ok = p.val === want;
+      p.val = "";
+      if (ok) {
+        this._pinBad = 0;
+        this._pinOk = Date.now() + 60000;
+        this._pinAsk = null;
+        p.fn();
+      } else if (broken) p.msg = broken;
+      else {
+        this._pinBad = (this._pinBad || 0) + 1;
+        p.msg = "Wrong PIN. Try again.";
+        if (this._pinBad >= 5) {
+          this._pinBad = 0;
+          this._pinWait = Date.now() + 60000;
+        }
+      }
+      this._draw();
+    }
+    _pinPage() {
+      const p = this._pinAsk;
+      const wait = Math.ceil(((this._pinWait || 0) - Date.now()) / 1000);
+      const off = p.busy || wait > 0 ? "disabled" : "";
+      const msg = wait > 0 ? `Too many wrong PINs. Wait ${wait} seconds.` : p.busy ? "Checking\u2026" : p.msg || "Enter the PIN to change the thermostat.";
+      const k = (n) => `<button data-act="pdigit" data-v="${n}" ${off}>${n}</button>`;
+      return `<section class="pinp" data-key="pinp" role="dialog" aria-label="Thermostat PIN"><div><h3>Thermostat PIN</h3><div class="msg ${wait > 0 || p.msg ? "bad" : ""}" role="status">${esc(msg)}</div>
+        <div class="dots" aria-label="${p.val.length} digits entered">${"<i></i>".repeat(p.val.length)}</div>
+        <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(k).join("")}<button data-act="pclear" class="small" ${off}>Clear</button>${k(0)}<button data-act="pback" aria-label="Delete last digit" ${off}><ha-icon data-leaf icon="mdi:backspace-outline"></ha-icon></button>
+        <button data-act="pclose" class="small">Cancel</button><button data-act="pok" class="go" ${p.val && !off ? "" : "disabled"}>OK</button></div></div></section>`;
+    }
+
     /* The target: one temperature, or a low and a high when heating and cooling are both on. */
     _goal(id) {
       const p = this._target[id]?.v;
@@ -1744,6 +1853,7 @@
         `<main class="main">${this._top()}<div class="body" data-key="${this._tab}${this._room ?? ""}">${this[`_t_${this._tab}`]()}</div>
         <nav class="nav">${this._tabs().map(([k, n, i]) =>
           `<button data-act="tab" data-v="${k}" class="${k === this._tab ? "sel" : ""}"><ha-icon data-leaf icon="${i}"></ha-icon><span>${n}</span>${k === "security" && urgent ? `<span class="badge" aria-label="${urgent} alerts">${urgent}</span>` : ""}</button>`).join("")}</nav>${this._ring ? this._ringView() : ""}</main>` +
+        (this._pinAsk ? this._pinPage() : "") +
         (this._toast ? `<div class="toast" role="alert">${esc(this._toast.text)}</div>` : "");
       morph(this._root, t.content);
       this._weather();
@@ -1982,7 +2092,7 @@
         : `<span>Now</span><strong>${now != null ? deg(now) : "\u2013"}</strong><span>${mode === "off" ? "Off" : ""}</span>`;
       const dis = dead || mode === "off" || (g.v == null && !both) ? "disabled" : "";
       const pm = (x, label, sign) => `<button class="pm" data-act="temp" data-v="${id}" data-d="${x}" data-side="${both ? side : ""}" aria-label="${label}" ${dis}>${sign}</button>`;
-      return `<section class="hvac ${run}" data-key="hvac" style="--d:${d}px">${FX[run] || ""}<button class="hd" data-key="hd" data-act="more" data-v="${id}"><b>${esc(this._c.climate.name || "Thermostat")}</b><span class="sub">${dead ? "Offline" : act}${a.current_humidity != null ? `, humidity ${Math.round(a.current_humidity)}%` : ""}</span></button>
+      return `<section class="hvac ${run}" data-key="hvac" style="--d:${d}px">${FX[run] || ""}<button class="hd" data-key="hd" data-act="more" data-v="${id}"><b>${esc(this._c.climate.name || "Thermostat")}${this._pinNeeded() ? ` <ha-icon data-leaf data-key="${Date.now() < (this._pinOk || 0)}" icon="mdi:${Date.now() < (this._pinOk || 0) ? "lock-open-variant-outline" : "lock-outline"}" style="--mdc-icon-size:20px;display:inline-flex;vertical-align:-3px"></ha-icon>` : ""}</b><span class="sub">${dead ? "Offline" : act}${a.current_humidity != null ? `, humidity ${Math.round(a.current_humidity)}%` : ""}</span></button>
         <div class="dial" data-key="dial"><svg viewBox="0 0 200 200" aria-hidden="true">${arc("bg", 0, 270)}${fill}${dot}</svg><div class="mid">${mid}</div><div class="pms">${pm(-1, "Cooler", "\u2212")}${pm(1, "Warmer", "+")}</div></div>
         <div class="modes" data-key="modes" role="group" aria-label="Mode" style="--n:${n}">${modes.map((m) => {
           const sure = this._sure?.key === `${m}-${id}`;
