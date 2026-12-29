@@ -27,6 +27,10 @@ type: module
 
 If you installed the card by hand before, remove the old `/local/house-tablet-card.js` resource so that only one copy loads.
 
+## Updates
+
+Versions are named `YYYY.MM.X`, such as `v2026.12.1`: the year, the month, and the release number within that month. HACS offers each new [release](https://github.com/bmmiller/ha-house-tablet-card/releases) as an update in Home Assistant.
+
 ## Example dashboard
 
 Use a `panel` view so the card fills the screen. Only `alarm.entity` is required.
@@ -87,6 +91,12 @@ views:
 
 Tap a light or fan to switch it, and hold it for details such as brightness. Unlocking, moving a garage door, turning off all lights, and arming with a door open each need a second tap.
 
+## Cancel while arming
+
+During the exit countdown, the card shows a large **Cancel** button instead of the keypad. It asks `alarm.entity` to disarm without a PIN. If the alarm refuses, the keypad appears and your PIN cancels it.
+
+The template panel below allows a cancel without a PIN only while the alarm is arming. If you added it before `v2026.12.1`, update your copy to match, including the `disarmed` conditions, then restart Home Assistant. Those conditions matter: without them, someone could re-arm an armed panel to start a new countdown, then cancel it without the PIN.
+
 ## PIN protection
 
 **The card does not check the PIN.** It sends the PIN to `alarm.entity`, and that alarm panel must check it. If your alarm panel already requires a code, use it directly.
@@ -103,12 +113,21 @@ template:
         code_format: number
         code_arm_required: false
         arm_home:
+          - condition: state
+            entity_id: alarm_control_panel.my_alarm
+            state: disarmed
           - action: alarm_control_panel.alarm_arm_home
             target: { entity_id: alarm_control_panel.my_alarm }
         arm_away:
+          - condition: state
+            entity_id: alarm_control_panel.my_alarm
+            state: disarmed
           - action: alarm_control_panel.alarm_arm_away
             target: { entity_id: alarm_control_panel.my_alarm }
         arm_night:
+          - condition: state
+            entity_id: alarm_control_panel.my_alarm
+            state: disarmed
           - action: alarm_control_panel.alarm_arm_night
             target: { entity_id: alarm_control_panel.my_alarm }
         disarm:
@@ -116,7 +135,9 @@ template:
               expected_pin: !secret alarm_pin
           - if:
               - condition: template
-                value_template: "{{ (code | default('', true) | string) == (expected_pin | string) }}"
+                value_template: >-
+                  {{ is_state('alarm_control_panel.my_alarm', 'arming')
+                     or (code | default('', true) | string) == (expected_pin | string) }}
             then:
               - action: alarm_control_panel.alarm_disarm
                 target: { entity_id: alarm_control_panel.my_alarm }
@@ -137,7 +158,7 @@ template:
         state: "{{ 0 if trigger.id == 'reset' else (this.state | int(0)) + 1 }}"
 ```
 
-The original panel can still be disarmed without a PIN. Give the tablet its own non-admin user, and keep the original panel off any dashboard it can open. Test arming, a wrong PIN and the right PIN before relying on it.
+The original panel can still be disarmed without a PIN. Give the tablet its own non-admin user, and keep the original panel off any dashboard it can open. Test arming, cancelling, a wrong PIN and the right PIN before relying on it.
 
 ## Limitations
 

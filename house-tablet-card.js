@@ -2,7 +2,7 @@
  * Everything shown is set in the dashboard YAML; you should not need to edit this file.
  * The PIN is never stored or checked here. It is sent to Home Assistant, which checks it. */
 (() => {
-  const VERSION = "1.2.0";
+  const VERSION = "2026.12.1";
 
   const esc = (v) =>
     String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -101,6 +101,8 @@
     background:rgba(255,255,255,.16);font-size:30px;font-weight:700}
   .arm button ha-icon{--mdc-icon-size:44px}
   .arm button.sure{background:#ffd98a;color:#2b1f05;font-size:24px}
+  .arm button.cancel{flex-direction:column;justify-content:center;gap:12px;background:#fff;color:#12181d;font-size:38px;text-align:center}
+  .arm button.cancel ha-icon{--mdc-icon-size:72px}
   .dots{height:52px;border-radius:12px;background:rgba(0,0,0,.35);display:flex;align-items:center;
     justify-content:center;gap:14px;font-size:20px}
   .dots i{width:16px;height:16px;border-radius:50%;background:#fff}
@@ -160,7 +162,7 @@
     .nav button{min-height:60px}.nav{padding-bottom:12px}.top{padding-top:10px}.body{gap:11px}}
   @media (orientation:portrait){.root{grid-template-columns:1fr;grid-template-rows:minmax(420px,44%) 1fr}
     .arm{grid-template-columns:repeat(3,1fr)}.arm button{flex-direction:column;justify-content:center;font-size:24px;padding:8px;gap:10px;text-align:center}
-    .arm button.sure{font-size:20px}}
+    .arm button.sure{font-size:20px}.arm button.cancel{grid-column:1/-1}}
   `;
 
   class HouseTabletCard extends HTMLElement {
@@ -236,8 +238,11 @@
       if (this._sure && now > this._sure.until) this._sure = null;
       if (this._toast && now > this._toast.until) this._toast = null;
       if (this._check && now > this._check.until) {
-        this._check = null;
-        this._msg = "No answer from the alarm. Try again.";
+        if (this._check.cancel) this._askPin();
+        else {
+          this._check = null;
+          this._msg = "No answer from the alarm. Try again.";
+        }
       }
       if (now - this._camTick > 5000) this._camTick = now;
       this._draw();
@@ -284,14 +289,23 @@
           this._check = null;
           this._msg = "";
         } else if (this._wrong() > this._check.wrong) {
-          this._check = null;
-          this._msg = "Wrong PIN. Try again.";
+          if (this._check.cancel) this._askPin();
+          else {
+            this._check = null;
+            this._msg = "Wrong PIN. Try again.";
+          }
         }
       }
       if (st !== this._was) {
         if (st === "disarmed") {
           this._pin = "";
           this._msg = "";
+        }
+        if (st === "arming") this._armingAt = Date.now();
+        else this._needPin = false;
+        if (st?.startsWith("armed_") && this._check?.cancel) {
+          this._check = null;
+          this._msg = "Too late to cancel";
         }
         this._was = st;
       }
@@ -336,7 +350,10 @@
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const t = e.composedPath()[0];
       if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
-      if (/^\d$/.test(e.key)) this._digit(e.key);
+      if (/^\d$/.test(e.key)) {
+        this._needPin = true; // typing a PIN while arming brings up the keypad
+        this._digit(e.key);
+      }
       else if (e.key === "Backspace") this._pin = this._pin.slice(0, -1);
       else if (e.key === "Enter" && this._pin) this._disarm();
       else return;
@@ -378,6 +395,7 @@
           this._msg = "";
         },
         disarm: () => this._disarm(),
+        cancel: () => this._cancel(),
         arm: () => this._arm(v),
         toggle: () => this._call("homeassistant", "toggle", { entity_id: v }).catch(() => {}),
         lock: () => this._lock(v),
@@ -396,6 +414,23 @@
     _arm(mode) {
       if (this._openDoors().length && !this._confirm(`arm-${mode}`)) return;
       this._call("alarm_control_panel", MODES[mode][2], { entity_id: this._c.alarm.entity }).catch(() => {});
+    }
+    /* Cancel the exit countdown. No PIN is sent; if the alarm insists on one, the keypad appears. */
+    _cancel() {
+      // The button appears where the arm buttons were, so ignore the tail of a double tap.
+      if (this._check || Date.now() - this._armingAt < 1000) return;
+      const check = (this._check = { cancel: true, wrong: this._wrong(), until: Date.now() + 6000 });
+      this._call("alarm_control_panel", "alarm_disarm", { entity_id: this._c.alarm.entity }).catch(() => {
+        if (this._check !== check) return;
+        this._toast = null;
+        this._askPin();
+        this._draw();
+      });
+    }
+    _askPin() {
+      this._check = null;
+      this._needPin = true;
+      this._msg = "";
     }
     _disarm() {
       if (!this._pin || this._check) return;
@@ -474,9 +509,16 @@
         }).join("")}</div></section>`;
       }
 
-      let note = "Enter your PIN to disarm.";
+      const arming = s.state === "arming";
+      let note = arming ? "Enter your PIN to cancel." : "Enter your PIN to disarm.";
       const due = Date.parse(this._s(a.source)?.attributes.state_promotion_due_at || "");
-      if (s.state === "arming" && due > Date.now()) note = `Leave now. Arms in ${Math.ceil((due - Date.now()) / 1000)} seconds.`;
+      const secs = arming && due > Date.now() ? Math.ceil((due - Date.now()) / 1000) : 0;
+      if (arming && !this._needPin) {
+        const busy = !!this._check;
+        return `<section class="alarm ${cls}" data-key="cancel">${head}<div class="note">${secs ? `Leave now. Arms in ${secs} seconds.` : "Leave now. The alarm is arming."}</div>
+          <div class="arm"><button data-act="cancel" class="cancel" ${busy ? "disabled" : ""}><ha-icon data-leaf icon="mdi:close-circle-outline"></ha-icon><span>${busy ? "Cancelling\u2026" : "Cancel"}</span></button></div></section>`;
+      }
+      if (secs) note += ` Arms in ${secs} seconds.`;
       const dots = this._check ? "Checking\u2026" : this._msg ? esc(this._msg) : "<i></i>".repeat(this._pin.length) || `<span class="sub" style="color:#fff">PIN</span>`;
       const k = (n) => `<button data-act="digit" data-v="${n}">${n}</button>`;
       return `<section class="alarm ${cls}" data-key="pad">${head}<div class="note">${note}</div>
