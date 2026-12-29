@@ -6,9 +6,11 @@ Everything is set in the dashboard YAML, so there is no need to edit the JavaScr
 
 ![Home tab with the alarm disarmed](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/home.png)
 
-| Keypad while armed | Lights | Climate |
+| Security | Rooms | Lights |
 |---|---|---|
-| ![PIN keypad](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/keypad.png) | ![Lights tab](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/lights.png) | ![Climate tab](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/climate.png) |
+| ![Security tab with a low battery alert](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/security.png) | ![Rooms tab](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/rooms.png) | ![Lights tab](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/lights.png) |
+| **Climate** | **Keypad while armed** | **Doorbell popup** |
+| ![Climate tab with humidity controls](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/climate.png) | ![PIN keypad](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/keypad.png) | ![Doorbell popup with quick replies](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/doorbell.png) |
 
 Screenshots use sample data.
 
