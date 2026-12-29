@@ -1,0 +1,137 @@
+# House Tablet Card
+
+A full-screen Home Assistant wall panel for tablets around 11 inches. The alarm stays visible on the left, with large arm buttons and a PIN keypad. Lights, climate, door status, locks, garage doors and cameras are on the right.
+
+Everything is set in the dashboard YAML, so there is no need to edit the JavaScript.
+
+## Install with HACS
+
+1. In HACS, open the three-dot menu and choose **Custom repositories**.
+2. Add `https://github.com/bmmiller/ha-house-tablet-card` with the type **Dashboard**.
+3. Open **House Tablet Card**, choose **Download**, then reload the browser.
+
+HACS normally adds the dashboard resource itself. If your resources are managed in YAML, add it by hand:
+
+```yaml
+url: /hacsfiles/ha-house-tablet-card/house-tablet-card.js
+type: module
+```
+
+If you installed the card by hand before, remove the old `/local/house-tablet-card.js` resource so that only one copy loads.
+
+## Example dashboard
+
+Use a `panel` view so the card fills the screen. Only `alarm.entity` is required.
+
+```yaml
+title: Tablet
+views:
+  - title: Tablet
+    path: home
+    type: panel
+    cards:
+      - type: custom:house-tablet-card
+        alarm:
+          entity: alarm_control_panel.house_alarm
+          source: alarm_control_panel.my_alarm           # optional, for the exit countdown
+          wrong_pin_sensor: sensor.house_alarm_wrong_pins # optional, for "Wrong PIN"
+          modes: [home, away, night]
+        weather: weather.home
+        people:
+          - { entity: person.alex, name: Alex }
+        locks:
+          - { entity: lock.front_door, name: Front door lock }
+        covers:
+          - { entity: cover.garage_door, name: Garage door }
+        security:
+          - { entity: binary_sensor.front_door, name: Front door, icon: "mdi:door-closed", icon_open: "mdi:door-open" }
+          - { entity: binary_sensor.hall_motion, name: Hall, motion: true, warn: false }
+          - { entity: cover.garage_door, name: Garage door, chip: false }
+        favorites:
+          - { entity: light.kitchen, name: Kitchen, icon: "mdi:fridge-outline" }
+          - { action: all_off, name: All lights off }
+        lights:
+          - room: Downstairs
+            items:
+              - { entity: light.kitchen, name: Kitchen, icon: "mdi:fridge-outline" }
+              - { entity: light.living_room, name: Living room, icon: "mdi:sofa" }
+        climate:
+          entity: climate.thermostat
+          rooms:
+            - { entity: sensor.kitchen_temperature, name: Kitchen }
+          fans:
+            - { entity: fan.bedroom, name: Bedroom, icon: "mdi:ceiling-fan" }
+        cameras:
+          - { entity: camera.front_door, name: Front door }
+```
+
+### Options
+
+| Option | Where | What it does |
+|---|---|---|
+| `name`, `icon` | any item | Label and [Material Design icon](https://pictogrammers.com/library/mdi/) |
+| `icon_open` | `security` | Icon shown while open, or while motion is detected |
+| `motion: true` | `security` | Shows Motion/Quiet instead of Open/Closed |
+| `warn: false` | `security` | Ignored by the open-door check when arming |
+| `chip: false` | `security` | Checked when arming, but not shown |
+| `show_when` | `favorites` | Shows the button only while this entity is `on` |
+| `action: all_off` | `favorites` | Turns off every light in the `lights` list |
+
+Tap a light or fan to switch it, and hold it for details such as brightness. Unlocking, moving a garage door, turning off all lights, and arming with a door open each need a second tap.
+
+## PIN protection
+
+**The card does not check the PIN.** It sends the PIN to `alarm.entity`, and that alarm panel must check it. If your alarm panel already requires a code, use it directly.
+
+If it doesn't, this template panel adds one. Put `alarm_pin: "your PIN"` in `secrets.yaml`, keeping the quotes, then add this to `configuration.yaml` and restart. Replace `alarm_control_panel.my_alarm` with your own panel. If you already have a `template:` section, add the two list items to it.
+
+```yaml
+template:
+  - alarm_control_panel:
+      - name: House Alarm
+        unique_id: house_alarm_pin_panel
+        state: "{{ states('alarm_control_panel.my_alarm') }}"
+        availability: "{{ has_value('alarm_control_panel.my_alarm') }}"
+        code_format: number
+        code_arm_required: false
+        arm_home:
+          - action: alarm_control_panel.alarm_arm_home
+            target: { entity_id: alarm_control_panel.my_alarm }
+        arm_away:
+          - action: alarm_control_panel.alarm_arm_away
+            target: { entity_id: alarm_control_panel.my_alarm }
+        arm_night:
+          - action: alarm_control_panel.alarm_arm_night
+            target: { entity_id: alarm_control_panel.my_alarm }
+        disarm:
+          - variables:
+              expected_pin: !secret alarm_pin
+          - if:
+              - condition: template
+                value_template: "{{ (code | default('', true) | string) == (expected_pin | string) }}"
+            then:
+              - action: alarm_control_panel.alarm_disarm
+                target: { entity_id: alarm_control_panel.my_alarm }
+            else:
+              - event: house_alarm_wrong_pin
+
+  - triggers:
+      - trigger: event
+        event_type: house_alarm_wrong_pin
+        id: wrong
+      - trigger: state
+        entity_id: alarm_control_panel.my_alarm
+        to: disarmed
+        id: reset
+    sensor:
+      - name: House Alarm Wrong PINs
+        unique_id: house_alarm_wrong_pins
+        state: "{{ 0 if trigger.id == 'reset' else (this.state | int(0)) + 1 }}"
+```
+
+The original panel can still be disarmed without a PIN. Give the tablet its own non-admin user, and keep the original panel off any dashboard it can open. Test arming, a wrong PIN and the right PIN before relying on it.
+
+## Limitations
+
+- English only, with US dates and a 12-hour clock.
+- Camera pictures refresh every 5 seconds. Tap one for live video.
