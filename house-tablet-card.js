@@ -2,7 +2,7 @@
  * Everything shown is set in the dashboard YAML; you should not need to edit this file.
  * The PIN is never stored or checked here. It is sent to Home Assistant, which checks it. */
 (() => {
-  const VERSION = "2026.12.4";
+  const VERSION = "2026.12.5";
 
   const esc = (v) =>
     String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -213,7 +213,7 @@
   .pad button.small{font-size:20px}
   .pad button.go{grid-column:1/-1;background:#fff;color:#12181d;font-size:26px;font-weight:700}
 
-  .main{display:flex;flex-direction:column;min-width:0;min-height:0}
+  .main{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0}
   .top{display:flex;align-items:center;gap:28px;padding:14px 24px 10px}
   .clock{font-size:56px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
   .clock{touch-action:none;user-select:none;-webkit-user-select:none}
@@ -281,6 +281,13 @@
   .cam img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
   .cam span{position:absolute;left:0;right:0;bottom:0;padding:26px 16px 12px;font-size:20px;font-weight:600;
     background:linear-gradient(transparent,rgba(0,0,0,.8))}
+  .ring{position:absolute;inset:0;z-index:2;background:var(--bg);display:flex;flex-direction:column;gap:12px;padding:16px 24px}
+  .ring .rh{display:flex;align-items:center;gap:14px;flex:none} .ring .rh>ha-icon{--mdc-icon-size:40px;color:var(--lit)} .ring .rh b{font-size:28px;line-height:1.1;display:block}
+  .ring .vid{flex:1;min-height:0;position:relative;border-radius:var(--r);overflow:hidden;background:#000}
+  .ring .vid img,.ring .live,.ring .live>*{position:absolute;inset:0;width:100%;height:100%} .ring .vid img{object-fit:contain}
+  .ring .rb{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px;flex:none}
+  .ring .rb button{height:72px;border-radius:var(--r);background:var(--tile2);font-size:20px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:10px}
+  .ring .rb button.on{background:var(--lit);color:var(--lit-ink)}
   .nav{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px;padding:8px 24px 16px}
   .nav button{min-height:68px;border-radius:var(--r);background:var(--tile);display:flex;align-items:center;justify-content:center;
     gap:9px;font-size:18px;font-weight:600;color:var(--dim)}
@@ -343,6 +350,7 @@
     set hass(h) {
       this._h = h;
       this._watchAlarm();
+      this._watchBell();
       this._draw();
     }
 
@@ -366,6 +374,7 @@
       this._pin = "";
       this._menus = false;
       this._setFull(false);
+      this._closeRing();
     }
 
     /* fullscreen: true hides Home Assistant's sidebar and top bar while this card is showing.
@@ -415,6 +424,7 @@
         this._page = {};
       }
       if (this._sure && now > this._sure.until) this._sure = null;
+      if (this._ring && now - Math.max(this._ring.at, this._ring.touched) > (this._c.doorbell?.seconds || 60) * 1000) this._closeRing();
       if (this._toast && now > this._toast.until) this._toast = null;
       if (this._check && now > this._check.until) {
         if (this._check.cancel) this._askPin();
@@ -495,6 +505,7 @@
     /* ---------- input ---------- */
     _down(e) {
       this._lastTouch = Date.now();
+      if (this._ring && e.target.closest(".ring")) this._ring.touched = Date.now();
       this._held = false;
       if (this._c.fullscreen && e.target.closest(".clock")) {
         this._hx = e.clientX;
@@ -523,6 +534,71 @@
     _endHold() {
       clearTimeout(this._hold);
       this._hold = null;
+    }
+    /* ---------- doorbell ---------- */
+    _watchBell() {
+      const d = this._c?.doorbell;
+      const s = d && this._s(d.entity);
+      if (!s || DEAD.includes(s.state)) return;
+      const old = this._bell;
+      this._bell = s.state;
+      if (old === s.state) return;
+      // An event entity's state is the time of the last ring. A ring from before the page loaded counts if it is recent.
+      const event = d.entity.startsWith("event.");
+      const age = Date.now() - Date.parse(s.state);
+      if (event ? age < (old ? 120000 : 30000) : s.state === "on" && old) this._openRing();
+    }
+    _openRing() {
+      this._ring = {
+        at: Date.now(),
+        touched: 0,
+        // Browsers block sound until the page has been touched once since it loaded.
+        sound: this._ring?.sound ?? !!navigator.userActivation?.hasBeenActive,
+      };
+      this._loadPlayer();
+    }
+    _closeRing() {
+      this._ring = null;
+      this._player?.remove(); // also ends the video stream
+      this._player = null;
+    }
+    /* Home Assistant loads its video player only when a card needs it. */
+    async _loadPlayer() {
+      if (customElements.get("ha-camera-stream")) return;
+      try {
+        const helpers = await window.loadCardHelpers?.();
+        helpers?.createCardElement({ type: "picture-entity", entity: this._c.doorbell.camera, camera_view: "live" });
+        await customElements.whenDefined("ha-camera-stream");
+        this._draw();
+      } catch (_) {
+        // The snapshot stays on screen instead.
+      }
+    }
+    _ringView() {
+      const d = this._c.doorbell;
+      const s = this._s(d.camera);
+      const url = s?.attributes.entity_picture;
+      const at = new Date(this._ring.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+      const on = this._ring.sound;
+      return `<section class="ring" data-key="ring" role="dialog" aria-label="Doorbell"><div class="rh"><ha-icon data-leaf icon="mdi:doorbell"></ha-icon><div><b>Someone is at the door</b><span class="sub">${esc(d.name || "Front door")}, ${at}</span></div></div>
+        <div class="vid">${url ? `<img alt="" src="${esc(url)}&t=${this._camTick}">` : ""}<div class="live" data-leaf></div></div>
+        <div class="rb"><button data-act="ringsound" class="${on ? "on" : ""}" aria-pressed="${on}"><ha-icon data-leaf icon="${on ? "mdi:volume-high" : "mdi:volume-off"}"></ha-icon><span>${on ? "Sound on" : "Turn sound on"}</span></button><button data-act="ringclose"><ha-icon data-leaf icon="mdi:close"></ha-icon><span>Close</span></button></div></section>`;
+    }
+    /* Put the live player over the snapshot, once, and keep it up to date. */
+    _ringLive() {
+      const box = this._ring && this._root.querySelector(".live");
+      const s = box && this._s(this._c.doorbell.camera);
+      if (!s || DEAD.includes(s.state) || !customElements.get("ha-camera-stream")) return;
+      const p = (this._player ||= document.createElement("ha-camera-stream"));
+      p.hass = this._h;
+      p.stateObj = s;
+      p.muted = !this._ring.sound;
+      p.fitMode = "contain";
+      if (box.clientHeight) {
+        p.aspectRatio = box.clientWidth / box.clientHeight;
+        p.style.setProperty("--video-max-height", `${box.clientHeight}px`);
+      }
+      if (p.parentNode !== box) box.append(p);
     }
     _more(entityId) {
       this.dispatchEvent(
@@ -603,6 +679,8 @@
         hum: () => this._humidity(v, Number(b.dataset.d)),
         humpower: () => this._call("humidifier", this._s(v)?.state === "on" ? "turn_off" : "turn_on", { entity_id: v }).catch(() => {}),
         more: () => this._more(v),
+        ringclose: () => this._closeRing(),
+        ringsound: () => (this._ring.sound = !this._ring.sound),
         alloff: () => {
           if (this._confirm("alloff"))
             this._call("homeassistant", "turn_off", { entity_id: this._lightIds() }).catch(() => {});
@@ -700,10 +778,11 @@
         this._alarm() +
         `<main class="main">${this._top()}<div class="body" data-key="${this._tab}${this._room ?? ""}">${this[`_t_${this._tab}`]()}</div>
         <nav class="nav">${this._tabs().map(([k, n, i]) =>
-          `<button data-act="tab" data-v="${k}" class="${k === this._tab ? "sel" : ""}"><ha-icon data-leaf icon="${i}"></ha-icon><span>${n}</span>${k === "security" && urgent ? `<span class="badge" aria-label="${urgent} alerts">${urgent}</span>` : ""}</button>`).join("")}</nav></main>` +
+          `<button data-act="tab" data-v="${k}" class="${k === this._tab ? "sel" : ""}"><ha-icon data-leaf icon="${i}"></ha-icon><span>${n}</span>${k === "security" && urgent ? `<span class="badge" aria-label="${urgent} alerts">${urgent}</span>` : ""}</button>`).join("")}</nav>${this._ring ? this._ringView() : ""}</main>` +
         (this._toast ? `<div class="toast" role="alert">${esc(this._toast.text)}</div>` : "");
       morph(this._root, t.content);
       this._weather();
+      this._ringLive();
       // Nothing scrolls: every tab is laid out for the space it really has.
       const body = this._root.querySelector(".body");
       const w = body.clientWidth - 48;

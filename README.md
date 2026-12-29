@@ -87,6 +87,20 @@ To get the menus back, for example to edit the dashboard, hold the clock for one
 
 This hides Home Assistant's menus, not the browser's or tablet's own bars. Use a kiosk browser or the companion app's full screen setting for those. The sidebar part needs a Home Assistant version with built-in kiosk mode.
 
+### Doorbell popup
+
+Add `doorbell` to show live video, with sound, when someone rings.
+
+```yaml
+        doorbell:
+          entity: event.front_door_doorbell   # or a binary_sensor that turns on
+          camera: camera.front_door
+          name: Front door
+          seconds: 60   # how long it stays open after the ring or the last touch
+```
+
+The popup covers the right side only, so the alarm panel stays usable. Browsers block sound until the page has been touched once since it loaded; until then the popup opens muted with a **Turn sound on** button. The card can't wake a tablet whose screen is off. Talking to the visitor is not supported.
+
 ### Weather background
 
 With `weather` set, the Home tab shows an animated sky that follows the current conditions: sun, clouds, rain, snow, hail, fog, wind, lightning, or stars and a moon. Day and night come from `sun.sun`. The animation runs only while the Home tab is showing, and stays still on devices set to reduce motion.
