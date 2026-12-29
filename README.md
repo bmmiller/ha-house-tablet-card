@@ -69,6 +69,8 @@ views:
               - { entity: light.living_room, name: Living room, icon: "mdi:sofa" }
         climate:
           entity: climate.thermostat
+          humidifiers:   # optional; humidifiers and dehumidifiers
+            - { entity: humidifier.whole_house, name: Humidifier }
           rooms:
             - { entity: sensor.kitchen_temperature, name: Kitchen }
           fans:
@@ -76,6 +78,14 @@ views:
         cameras:
           - { entity: camera.front_door, name: Front door }
 ```
+
+### Full screen
+
+Add `fullscreen: true` to hide Home Assistant's sidebar and top bar while the card is showing. Other dashboards are not affected.
+
+To get the menus back, for example to edit the dashboard, hold the clock for one second. They hide again after two minutes without a touch, or when you hold the clock again. The menus stay while you are editing.
+
+This hides Home Assistant's menus, not the browser's or tablet's own bars. Use a kiosk browser or the companion app's full screen setting for those. The sidebar part needs a Home Assistant version with built-in kiosk mode.
 
 ### Weather background
 
@@ -136,6 +146,7 @@ Items can be lights, fans, switches, humidifiers, locks, covers, thermostats, me
 | `motion: true` | `security` | Shows Motion/Quiet instead of Open/Closed |
 | `warn: false` | `security` | Ignored by the open-door check when arming |
 | `chip: false` | `security` | Checked when arming, but not shown |
+| `min`, `max`, `step` | `climate.humidifiers` | Limits and step for the target humidity. Defaults come from the device, with steps of 5 if it gives none |
 | `show_when` | `favorites` | Shows the button only while this entity is `on` |
 | `action: all_off` | `favorites` | Turns off every light in the `lights` list |
 

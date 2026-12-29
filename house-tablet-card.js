@@ -2,7 +2,7 @@
  * Everything shown is set in the dashboard YAML; you should not need to edit this file.
  * The PIN is never stored or checked here. It is sent to Home Assistant, which checks it. */
 (() => {
-  const VERSION = "2026.12.3";
+  const VERSION = "2026.12.4";
 
   const esc = (v) =>
     String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -216,6 +216,7 @@
   .main{display:flex;flex-direction:column;min-width:0;min-height:0}
   .top{display:flex;align-items:center;gap:28px;padding:14px 24px 10px}
   .clock{font-size:56px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .clock{touch-action:none;user-select:none;-webkit-user-select:none}
   .clock small{font-size:22px;font-weight:500;margin-left:6px}
   .sub{color:var(--dim)} .top .r{margin-left:auto;display:flex;align-items:center;gap:12px;text-align:right}
   .top .r b{font-size:34px;line-height:1.1} .top .r ha-icon{--mdc-icon-size:44px}
@@ -265,6 +266,16 @@
   .thermo button.pm{width:58px;height:64px;border-radius:14px;background:var(--tile2);font-size:34px;text-align:center;flex:none}
   .thermo.big{height:128px;padding:12px 20px;gap:18px} .thermo.big .t strong{font-size:58px}
   .thermo.big button.pm{width:104px;height:100px;font-size:52px}
+  .ctop{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px} .ctop .thermo.big{height:auto;padding:12px 16px;gap:10px}
+  .ctop .thermo.big button.pm{width:84px}
+  .ctop.narrow .thermo.big button.pm{width:64px} .ctop.narrow .tile.hum{gap:6px} .ctop.narrow .hum button:not(.t){width:42px}
+  .hums{display:grid;grid-auto-rows:minmax(0,1fr);gap:12px;min-width:0}
+  .tile.hum{flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;padding:6px 10px}
+  .hum button{height:100%;max-height:60px;width:50px;border-radius:12px;background:var(--tile2);font-size:28px;flex:none;display:flex;align-items:center;justify-content:center}
+  .hum .pw.on{background:var(--lit);color:var(--lit-ink)} .hum .pw ha-icon{--mdc-icon-size:28px}
+  .hum .t{flex:1;min-width:0;width:auto;display:block;background:none;font-size:inherit;border-radius:8px;height:auto}
+  .hum .t b{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .hum .t .sub{font-size:15px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .hum strong{font-size:24px;min-width:54px;text-align:center}
   .thermo .sub{white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:5px} .thermo .sub ha-icon{--mdc-icon-size:22px}
   .cam{position:relative;border-radius:var(--r);overflow:hidden;background:#000;padding:0;min-width:0;min-height:0}
   .cam img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -325,6 +336,7 @@
     setConfig(c) {
       if (!c || !c.alarm || !c.alarm.entity) throw new Error("Set alarm.entity in the card configuration");
       this._c = c;
+      this._fullscreen();
       this._draw();
     }
 
@@ -342,6 +354,7 @@
       window.addEventListener("keydown", this._onKey);
       window.addEventListener("resize", this._onSize);
       this._timer = setInterval(() => this._tick(), 1000);
+      this._fullscreen();
       requestAnimationFrame(this._onSize);
       setTimeout(this._onSize, 600);
     }
@@ -351,6 +364,40 @@
       window.removeEventListener("resize", this._onSize);
       clearInterval(this._timer);
       this._pin = "";
+      this._menus = false;
+      this._setFull(false);
+    }
+
+    /* fullscreen: true hides Home Assistant's sidebar and top bar while this card is showing.
+       Holding the clock brings them back until the card is left alone for two minutes. */
+    _fullscreen() {
+      if (!this.isConnected) return;
+      const root = this._huiRoot();
+      const editing = !!root?.shadowRoot?.querySelector(".edit-mode");
+      if (editing) this._lastTouch = Date.now();
+      if (this._menus && Date.now() - this._lastTouch > 120000) this._menus = false;
+      this._setFull(!!(this._c?.fullscreen && root && !this._menus && !editing), root);
+    }
+    _huiRoot() {
+      let n = this;
+      while (n && n.localName !== "hui-root") n = n.assignedSlot || n.parentNode || n.host;
+      return n || null;
+    }
+    _setFull(on, root) {
+      if (on === !!this._full && (!on || this._full.parentNode === root.shadowRoot)) return;
+      this._full?.remove();
+      const was = !!this._full;
+      this._full = null;
+      if (on) {
+        this._full = document.createElement("style");
+        this._full.textContent = "div:not(.edit-mode)>.header{display:none!important} div:not(.edit-mode)>hui-view-container{padding-top:var(--safe-area-inset-top,0px)!important}";
+        root.shadowRoot.append(this._full);
+      }
+      // Home Assistant's own kiosk switch, which hides the sidebar. Leave it alone if something else turned it on.
+      if (on && !was) this._kiosk = !(document.querySelector("home-assistant")?.hass || this._h)?.kioskMode; // the live value: this card's copy is old after it was off screen
+      if (on !== was && this._kiosk) window.dispatchEvent(new CustomEvent("hass-kiosk-mode", { detail: { enable: on } }));
+      requestAnimationFrame(this._onSize);
+      setTimeout(this._onSize, 400);
     }
 
     _size() {
@@ -377,6 +424,7 @@
         }
       }
       if (now - this._camTick > 5000) this._camTick = now;
+      this._fullscreen();
       this._draw();
     }
 
@@ -448,6 +496,15 @@
     _down(e) {
       this._lastTouch = Date.now();
       this._held = false;
+      if (this._c.fullscreen && e.target.closest(".clock")) {
+        this._hx = e.clientX;
+        this._hy = e.clientY;
+        this._hold = setTimeout(() => {
+          this._menus = !this._menus;
+          this._fullscreen();
+        }, 1000);
+        return;
+      }
       const b = e.target.closest("button");
       if (!b || b.disabled) return;
       if (b.dataset.act === "digit") {
@@ -543,6 +600,8 @@
         lock: () => this._lock(v),
         cover: () => this._cover(v),
         temp: () => this._temp(v, Number(b.dataset.d)),
+        hum: () => this._humidity(v, Number(b.dataset.d)),
+        humpower: () => this._call("humidifier", this._s(v)?.state === "on" ? "turn_off" : "turn_on", { entity_id: v }).catch(() => {}),
         more: () => this._more(v),
         alloff: () => {
           if (this._confirm("alloff"))
@@ -602,11 +661,26 @@
       const cur = this._target[id]?.v ?? a.temperature;
       if (cur == null) return this._more(id);
       const v = Math.min(a.max_temp, Math.max(a.min_temp, cur + d));
+      this._setTarget(id, v, () => this._call("climate", "set_temperature", { entity_id: id, temperature: v }));
+    }
+    _humidity(id, d) {
+      const it = (this._c.climate?.humidifiers || []).find((x) => x.entity === id) || {};
+      const a = this._s(id).attributes;
+      const cur = this._target[id]?.v ?? a.humidity;
+      if (cur == null) return this._more(id);
+      const step = it.step || a.target_humidity_step || 5;
+      // Land on whole steps, so 47 with a step of 5 goes to 50 or 45.
+      const next = d > 0 ? (Math.floor(cur / step) + 1) * step : (Math.ceil(cur / step) - 1) * step;
+      const v = Math.min(it.max ?? a.max_humidity ?? 100, Math.max(it.min ?? a.min_humidity ?? 0, next));
+      this._setTarget(id, v, () => this._call("humidifier", "set_humidity", { entity_id: id, humidity: v }));
+    }
+    /* Show a new target at once, but send it only when the tapping stops. */
+    _setTarget(id, v, send) {
       clearTimeout(this._target[id]?.t);
       this._target[id] = {
         v,
         t: setTimeout(() => {
-          this._call("climate", "set_temperature", { entity_id: id, temperature: v })
+          send()
             .catch(() => {})
             .finally(() => setTimeout(() => { delete this._target[id]; this._draw(); }, 2500));
         }, 900),
@@ -986,11 +1060,33 @@
 
     _t_climate() {
       const c = this._c.climate || {};
-      const top = this._thermo(true);
+      const thermo = this._thermo(true);
+      const hums = (c.humidifiers || []).map((h) => this._humTile(h));
+      const topH = hums.length ? Math.max(140, hums.length * 64 + (hums.length - 1) * GAP) : 128;
+      const top = !hums.length ? thermo
+        : thermo ? `<div class="ctop ${this._w < 850 ? "narrow" : ""}" style="height:${topH}px">${thermo}<div class="hums">${hums.join("")}</div></div>`
+        : `<div class="hums" style="height:${topH}px">${hums.join("")}</div>`;
       return top + this._sections("climate", [
         { title: "Rooms", tiles: (c.rooms || []).map((r) => this._item(r)) },
         { title: "Fans", tiles: (c.fans || []).map((f) => this._light(f)) },
-      ], this._ht - (top ? 128 + GAP : 0));
+      ], this._ht - (top ? topH + GAP : 0));
+    }
+    /* Humidifier or dehumidifier: power, current humidity, target. */
+    _humTile(it) {
+      const id = it.entity;
+      const s = this._s(id);
+      const dead = !s || DEAD.includes(s.state);
+      const a = s?.attributes || {};
+      const on = s?.state === "on";
+      const dry = a.device_class === "dehumidifier";
+      const set = this._target[id]?.v ?? a.humidity;
+      const doing = !on ? "off" : { humidifying: "running", drying: "running", idle: "idle" }[a.action] || "on";
+      const now = a.current_humidity != null ? `Now ${Math.round(a.current_humidity)}%, ${doing}` : doing[0].toUpperCase() + doing.slice(1);
+      const dis = dead || !on || set == null ? "disabled" : "";
+      const name = esc(this._name(it));
+      return `<div class="tile hum" data-key="hum-${id}"><button class="pw ${on ? "on" : ""}" data-act="humpower" data-v="${id}" aria-pressed="${on}" aria-label="${name} power" ${dead ? "disabled" : ""}><ha-icon data-leaf icon="mdi:power"></ha-icon></button>
+        <button class="t" data-act="more" data-v="${id}"><b>${name}</b><span class="sub">${dead ? "Offline" : now}</span></button>
+        <button data-act="hum" data-v="${id}" data-d="-1" aria-label="${name} target down" ${dis}>\u2212</button><strong>${dead || set == null ? "\u2013" : `${Math.round(set)}%`}</strong><button data-act="hum" data-v="${id}" data-d="1" aria-label="${name} target up" ${dis}>+</button></div>`;
     }
 
     _t_cameras() {
