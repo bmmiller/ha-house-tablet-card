@@ -2,7 +2,7 @@
  * Everything shown is set in the dashboard YAML; you should not need to edit this file.
  * The PIN is never stored or checked here. It is sent to Home Assistant, which checks it. */
 (() => {
-  const VERSION = "2026.12.7";
+  const VERSION = "2026.12.8";
 
   const esc = (v) =>
     String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -115,6 +115,59 @@
     hot: `<i class="fx" data-key="fx-hot" data-leaf aria-hidden="true">${FLAMES.map(([x, h, s], i) => `<svg viewBox="0 0 20 28" style="left:${x}%;height:${h}%;animation-duration:${s}s;animation-delay:-${i * 0.37}s">${FLAME}</svg>`).join("")}</i>`,
     cold: `<i class="fx" data-key="fx-cold" data-leaf aria-hidden="true"><svg class="fan" viewBox="0 0 100 100">${FAN}</svg>${[14, 32, 50, 68, 86].map((y, i) => `<u style="top:${y}%;animation-duration:${1.9 + (i % 3) * 0.5}s;animation-delay:-${i * 0.8}s"></u>`).join("")}</i>`,
   };
+  const LIST_KEY = "house_tablet_card_list";
+  /* Item names compared loosely: "Eggs." and "egg" are the same. */
+  const words = (s) => String(s || "").toLowerCase().replace(/['\u2019]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(" ").filter(Boolean).map((w) => (w.length > 3 ? w.replace(/(?<!s)s$/, "") : w));
+  const same = (a, b) => words(a).join(" ") === words(b).join(" ");
+  const findItems = (items, q) => {
+    const w = words(q);
+    if (!w.length) return [];
+    const exact = items.filter((x) => same(x.summary, q));
+    return exact.length ? exact.slice(0, 1) : items.filter((x) => w.every((y) => words(x.summary).includes(y)));
+  };
+  /* "Add milk and eggs to the Costco list" -> what to do, with which items, on which list. */
+  const parseSaid = (said, lists) => {
+    let s = said.trim().replace(/[.!?]+$/, "").replace(/^(?:(?:please|okay|ok|hey|can you|could you)[ ,]+)+/i, "").replace(/[ ,]+please$/i, "");
+    let op = "add";
+    let id = null;
+    let onList = false;
+    const m = /^(add|delete|remove|erase|put|take|(?:check|cross|tick) off)\s+(.+)$/i.exec(s);
+    if (/^(add|delete|remove|erase|put|take|(check|cross|tick)( off)?)$/i.test(s)) return { op, id, items: [] };
+    const verb = m?.[1].toLowerCase();
+    const rest = m ? m[2] : s;
+    // Look for "to the Costco list" at the end, trying the longest ending first.
+    const listFor = (name) => {
+      const w = words(name.replace(/^(?:the|my|our)\s+/i, ""));
+      const said1 = w[w.length - 1] === "list";
+      const n = said1 ? w.slice(0, -1) : w;
+      if (!n.length) return said1 ? { id: null } : null;
+      if (!said1 && !verb) return null;
+      const near = (a, b) => a === b || (a.length > 4 && b.length > 4 && a.slice(0, 5) === b.slice(0, 5));
+      const hit = lists.filter((l) => n.every((x) => words(l.name).some((y) => near(x, y))));
+      return hit.length ? { id: hit[0].id } : null;
+    };
+    let body = rest;
+    for (const p of rest.matchAll(/\s+(?:to|on|onto|in|from|off(?: of)?)\s+/gi)) {
+      const hit = listFor(rest.slice(p.index + p[0].length));
+      if (!hit) continue;
+      body = rest.slice(0, p.index);
+      id = hit.id;
+      onList = true;
+      break;
+    }
+    // "Put" and "take" can also start a chore, such as "take out the trash".
+    if ((verb === "put" || verb === "take") && !onList) body = s;
+    else if (verb && /off$/.test(verb)) op = "done";
+    else if (verb && !["add", "put"].includes(verb)) op = "delete";
+    // Commas separate items. "And" does so only with a comma, so "mac and cheese" stays whole.
+    const parts = (body.includes(",") ? body.split(/\s*,\s*(?:and\s+)?|\s+and\s+/i) : [body])
+      .map((x) => x.trim().replace(/^(?:some|a|an)\s+/i, "").replace(op === "add" ? /^$/ : /^(?:the|my)\s+/i, "")).filter(Boolean)
+      .map((x) => x[0].toUpperCase() + x.slice(1));
+    return { op, id, items: parts };
+  };
+  // Runs in the browser's audio thread: turns microphone sound into 16-bit samples.
+  const RECORDER = `registerProcessor("htc-rec",class extends AudioWorkletProcessor{constructor(){super();this.b=new Int16Array(2048);this.n=0}
+    process(i){const c=i[0][0];if(c)for(const x of c){this.b[this.n++]=Math.max(-32768,Math.min(32767,x*32768));if(this.n===2048){this.port.postMessage(this.b.slice().buffer);this.n=0}}return true}})`;
   const CAL_KEY = "house_tablet_card_calendars";
   // For calendars that have no color of their own.
   const PALETTE = ["#4285f4", "#ef6c00", "#0b8043", "#8e24aa", "#d81b60", "#00897b", "#f6bf26", "#7986cb", "#d50000", "#7cb342", "#039be5", "#a1887f", "#c0ca33", "#9e69af"];
@@ -389,6 +442,17 @@
   .cal .dim{position:absolute;inset:0;background:rgba(0,0,0,.6);z-index:2;display:flex;align-items:center;justify-content:center;padding:24px}
   .cal .det{background:var(--tile2);border-radius:var(--r);padding:24px;width:min(560px,100%);display:flex;flex-direction:column;gap:12px;font-size:18px;overflow-wrap:anywhere} .cal .det h3{font-size:26px;line-height:1.2}
   .cal .det p{display:-webkit-box;-webkit-line-clamp:7;-webkit-box-orient:vertical;overflow:hidden} .cal .det .in{display:flex;gap:10px;align-items:center} .cal .det .in i{width:16px;height:16px;border-radius:5px;background:var(--c);flex:none}
+  .top>.dt{min-width:0} .top .dt div,.top .r .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .top>.r{flex:none}
+  .top .calb+.calb{margin-left:-8px}
+  .cal .side .cl.ls{height:52px;border-radius:14px;background:var(--tile);padding:0 14px;font-weight:600;justify-content:space-between} .cal .side .cl.ls.sel{background:var(--lit);color:var(--lit-ink)} .cal .side .cl.ls b{flex:none}
+  .lin{display:flex;gap:10px;height:64px;flex:none} .lin input{flex:1;min-width:0;border:0;border-radius:14px;background:var(--tile2);color:var(--ink);font:inherit;font-size:20px;padding:0 18px;outline:none} .lin input:focus{box-shadow:inset 0 0 0 2px var(--lit)} .lin input::placeholder{color:var(--dim)}
+  .lin button{border-radius:14px;background:var(--tile2);font-weight:600;padding:0 20px;display:flex;align-items:center;gap:8px;flex:none} .lin .mic{background:var(--ink);color:#12181d} .lin .mic.on{background:#d0271b;color:#fff;animation:mic 1.2s ease-in-out infinite alternate}
+  @keyframes mic{to{box-shadow:0 0 0 7px rgba(208,39,27,.35)}} @media (prefers-reduced-motion:reduce){.lin .mic.on{animation:none}}
+  .lnote{height:44px;flex:none;display:flex;align-items:center;gap:14px;font-size:17px;color:var(--dim);min-width:0} .lnote span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .lnote.hi{color:var(--ink);font-weight:600} .lnote button{height:44px;border-radius:12px;background:var(--lit);color:var(--lit-ink);padding:0 18px;font-weight:700;flex:none}
+  .lit2{display:grid;grid-auto-flow:column;gap:8px;grid-auto-rows:58px}
+  .li{background:var(--tile);border-radius:14px;display:flex;align-items:center;min-width:0;height:58px} .li.hit{box-shadow:inset 0 0 0 2px var(--lit)} .li.wait{opacity:.55}
+  .li button{height:58px;display:flex;align-items:center;gap:12px;flex:none} .li .nm{flex:1;min-width:0;padding-left:14px} .li .nm div{min-width:0} .li .nm b,.li .nm .sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .li .nm b{font-size:18px;font-weight:600;line-height:1.25} .li .nm .sub{font-size:14px}
+  .li .nm ha-icon{--mdc-icon-size:26px;color:var(--dim);flex:none} .li.dn2 .nm b{color:var(--dim);text-decoration:line-through} .li .rm{width:58px;justify-content:center;color:var(--dim)}
   .cal .det>button{height:60px;border-radius:14px;background:var(--ink);color:#12181d;font-weight:700;text-align:center;margin-top:6px}
   .ring{position:absolute;inset:0;z-index:2;background:var(--bg);display:flex;flex-direction:column;gap:12px;padding:16px 24px}
   .ring .rh{display:flex;align-items:center;gap:14px;flex:none} .ring .rh>ha-icon{--mdc-icon-size:40px;color:var(--lit)} .ring .rh b{font-size:28px;line-height:1.1;display:block}
@@ -444,8 +508,15 @@
       });
       r.addEventListener("pointerup", () => this._endHold());
       r.addEventListener("pointercancel", () => this._endHold());
-      r.addEventListener("contextmenu", (e) => e.preventDefault());
+      r.addEventListener("contextmenu", (e) => e.target.tagName !== "INPUT" && e.preventDefault());
       r.addEventListener("click", (e) => this._click(e));
+      r.addEventListener("input", () => {
+        this._lastTouch = Date.now();
+        this._draw();
+      });
+      r.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.isComposing && this._ls && e.target.tagName === "INPUT") this._listTyped("add");
+      });
       this._onKey = (e) => this._key(e);
       this._onSize = () => this._size();
     }
@@ -533,7 +604,7 @@
     _tick() {
       const now = Date.now();
       if (this._pin && now - this._lastTouch > 20000) this._pin = "";
-      if ((this._tab !== "home" || this._wx || this._cal) && now - this._lastTouch > 120000) {
+      if ((this._tab !== "home" || this._wx || this._cal || this._ls) && now - this._lastTouch > 120000) {
         this._closePage();
         this._tab = "home";
         this._room = null;
@@ -679,6 +750,12 @@
       const wx = this._wx;
       this._wx = null;
       this._cal = null;
+      const ls = this._ls;
+      this._ls = null;
+      if (ls) {
+        this._endVoice(ls);
+        ls.stop?.();
+      }
       wx?.subs.forEach((p) => p.then((stop) => stop?.()).catch(() => {}));
     }
     /* Join separate day and night forecasts into one entry per day. */
@@ -968,6 +1045,351 @@
       return `<section class="cal" data-key="cal">${side}<div class="cm" data-key="${view}">${head}${note}${body}</div>${box}</section>`;
     }
 
+    /* ---------- lists page ---------- */
+    _todoLists() {
+      return Object.keys(this._h.states)
+        .filter((id) => id.startsWith("todo.") && !this._h.entities?.[id]?.hidden)
+        .map((id) => ({ id, name: this._s(id).attributes.friendly_name || id, n: Number(this._s(id).state) }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+    }
+    _openLists() {
+      if (["pending", "triggered"].includes(this._s(this._c.alarm.entity)?.state)) return;
+      this._closePage();
+      const all = this._todoLists();
+      let last;
+      try {
+        last = localStorage.getItem(LIST_KEY);
+      } catch (_) {}
+      this._ls = { page: 0, side: 0, over: {}, pend: [], voice: null, note: null };
+      this._pickList((all.find((l) => l.id === last) || all[0]).id);
+    }
+    _pickList(id) {
+      const ls = this._ls;
+      if (ls.id === id) return;
+      ls.stop?.();
+      Object.assign(ls, { id, page: 0, items: null, err: false });
+      try {
+        localStorage.setItem(LIST_KEY, id);
+      } catch (_) {}
+      let live = true;
+      const sub = this._h.connection.subscribeMessage((ev) => {
+        if (!live) return;
+        ls.items = ev.items || [];
+        ls.pend = ls.pend.filter((p) => p.id !== id || !ls.items.some((x) => x.status !== "completed" && same(x.summary, p.summary)));
+        for (const u of Object.keys(ls.over)) if (ls.over[u].id === id) {
+          const x = ls.items.find((y) => y.uid === u);
+          if (!x || x.status === ls.over[u].status) delete ls.over[u];
+        }
+        this._draw();
+      }, { type: "todo/item/subscribe", entity_id: id });
+      Promise.resolve(sub).catch(() => {
+        if (live) ls.err = true;
+        this._draw();
+      });
+      ls.stop = () => {
+        live = false;
+        Promise.resolve(sub).then((stop) => stop?.()).catch(() => {});
+      };
+    }
+    _can(id, bit) {
+      const s = this._s(id);
+      return !!s && s.state !== "unavailable" && !!((s.attributes.supported_features || 0) & bit);
+    }
+    /* What is on the open list, with changes shown before Home Assistant confirms them. */
+    _listItems() {
+      const ls = this._ls;
+      const now = Date.now();
+      return (ls.items || []).map((x) => {
+        const o = ls.over[x.uid];
+        return o && o.until > now ? { ...x, status: o.status } : x;
+      }).filter((x) => x.status !== "gone");
+    }
+    _note(text, undo) {
+      if (this._ls) this._ls.note = { text, undo, until: Date.now() + 10000 };
+      this._draw();
+    }
+    async _listAdd(id, names) {
+      const ls = this._ls;
+      if (!this._can(id, 1)) return this._note("This list can't be changed here.");
+      const have = id === ls.id ? this._listItems().filter((x) => x.status !== "completed") : [];
+      const dup = names.filter((n) => [...have, ...ls.pend.filter((p) => p.id === id)].some((x) => same(x.summary, n)));
+      const add = names.filter((n, i) => !dup.includes(n) && names.findIndex((m) => same(m, n)) === i);
+      const list = this._name({ entity: id });
+      if (!add.length) return this._note(`${dup.join(", ")} ${dup.length > 1 ? "are" : "is"} already on the list.`);
+      const ps = add.map((summary) => ({ id, summary, until: Date.now() + 30000 }));
+      ls.pend.push(...ps);
+      this._note(`Adding ${add.join(", ")}\u2026`);
+      const ok = [];
+      for (const p of ps) {
+        try {
+          await this._call("todo", "add_item", { entity_id: id, item: p.summary });
+          ok.push(p.summary);
+          p.until = Date.now() + 15000;
+        } catch (_) {
+          ls.pend = ls.pend.filter((x) => x !== p);
+        }
+      }
+      if (this._ls !== ls) return;
+      const no = add.filter((n) => !ok.includes(n));
+      this._note([ok.length && `Added ${ok.join(", ")} to ${list}.`, no.length && `Couldn't add ${no.join(", ")}.`].filter(Boolean).join(" "));
+      return !no.length;
+    }
+    async _listRemove(id, items) {
+      const ls = this._ls;
+      if (!items.length) return;
+      if (!this._can(id, 2)) return this._note("Items can't be deleted from this list here.");
+      items.forEach((x) => (ls.over[x.uid] = { id, status: "gone", until: Date.now() + 20000 }));
+      const names = items.map((x) => x.summary).join(", ");
+      this._note(`Deleting ${names}\u2026`);
+      try {
+        await this._call("todo", "remove_item", { entity_id: id, item: items.map((x) => x.uid) });
+        if (this._ls === ls) this._note(`Deleted ${names}.`, { id, items });
+      } catch (_) {
+        items.forEach((x) => delete ls.over[x.uid]);
+        if (this._ls === ls) this._note(`Couldn't delete ${names}.`);
+      }
+    }
+    async _listUndo() {
+      const ls = this._ls;
+      const u = ls.note?.undo;
+      if (!u) return;
+      ls.note = null;
+      const can = this._s(u.id)?.attributes.supported_features || 0;
+      for (const x of u.items) {
+        const due = !x.due ? {} : x.due.includes("T") ? (can & 32 ? { due_datetime: x.due } : {}) : can & 16 ? { due_date: x.due } : {};
+        const p = { id: u.id, summary: x.summary, until: Date.now() + 15000 };
+        ls.pend.push(p);
+        this._draw();
+        await this._call("todo", "add_item", { entity_id: u.id, item: x.summary, ...(x.description && can & 64 ? { description: x.description } : {}), ...due })
+          .catch(() => (ls.pend = ls.pend.filter((y) => y !== p)));
+      }
+    }
+    _listDone(id, items, done) {
+      const ls = this._ls;
+      if (!this._can(id, 4)) return;
+      items.forEach((x) => {
+        const status = done || x.status !== "completed" ? "completed" : "needs_action";
+        ls.over[x.uid] = { id, status, until: Date.now() + 20000 };
+        this._call("todo", "update_item", { entity_id: id, item: x.uid, status }).catch(() => {
+          delete ls.over[x.uid];
+          if (this._ls === ls) this._note(`Couldn't change ${x.summary}.`);
+        });
+      });
+    }
+    _listTyped(op) {
+      const box = this._root.querySelector(".lin input");
+      const text = box?.value.trim();
+      if (!text) return box?.focus();
+      this._lastTouch = Date.now();
+      if (op === "add") {
+        box.value = "";
+        this._ls.page = 0;
+        const ls = this._ls;
+        this._listAdd(ls.id, [text]).then((ok) => {
+          // Put the text back if it could not be added.
+          const now = ok === false && this._ls === ls && this._root.querySelector(".lin input");
+          if (now && !now.value) now.value = text;
+          this._draw();
+        });
+      } else if (this._listDrop("delete", this._ls.id, this._listItems(), [text])) box.value = "";
+      this._draw();
+    }
+    /* Delete or tick off items by name. Never guesses between two matches. */
+    _listDrop(op, id, items, names) {
+      const hits = [];
+      for (const n of names) {
+        const m = findItems(items, n);
+        if (m.length !== 1) {
+          this._note(m.length ? `More than one item matches "${n}": ${m.map((x) => x.summary).join(", ")}. Say or type the full name.` : `"${n}" isn't on ${this._name({ entity: id })}.`);
+          return false;
+        }
+        if (!hits.includes(m[0])) hits.push(m[0]);
+      }
+      if (op === "done") {
+        this._listDone(id, hits, true);
+        this._note(`Ticked off ${hits.map((x) => x.summary).join(", ")}.`);
+      } else this._listRemove(id, hits);
+      return true;
+    }
+
+    /* Voice goes through Home Assistant's own speech-to-text, the same as Assist. */
+    async _listen() {
+      const ls = this._ls;
+      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) {
+        return this._note(window.isSecureContext ? "This browser can't use the microphone." : "The microphone needs a secure (https) connection to Home Assistant.");
+      }
+      const v = (ls.voice = { state: "start", buf: [], handler: null });
+      ls.note = null;
+      const gone = () => ls.voice !== v;
+      v.timer = setTimeout(() => {
+        if (gone()) return;
+        this._endVoice(ls);
+        this._note("I didn't hear anything. Tap the microphone to try again.");
+      }, 30000);
+      this._draw();
+      try {
+        v.ctx = new AudioContext(); // before any wait, while the tap still counts
+        v.ctx.resume?.();
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+        if (gone()) return stream.getTracks().forEach((x) => x.stop());
+        v.stream = stream;
+        const url = URL.createObjectURL(new Blob([RECORDER], { type: "text/javascript" }));
+        await v.ctx.audioWorklet.addModule(url).finally(() => URL.revokeObjectURL(url));
+        if (gone()) return;
+        const node = new AudioWorkletNode(v.ctx, "htc-rec");
+        node.port.onmessage = (e) => (v.live ? this._sendAudio(v, e.data) : v.buf.push(e.data));
+        v.ctx.createMediaStreamSource(stream).connect(node);
+      } catch (e) {
+        if (gone()) return;
+        this._endVoice(ls);
+        return this._note({ NotAllowedError: "Microphone access is blocked. Allow it in the tablet's settings for this app.", NotFoundError: "No microphone was found.", NotReadableError: "Another app is using the microphone." }[e?.name] || "The microphone couldn't be started.");
+      }
+      let pipeline = this._c.lists?.pipeline;
+      if (!pipeline) {
+        // Use the preferred assistant if it can hear, otherwise the first one that can.
+        const r = await Promise.resolve(this._h.callWS({ type: "assist_pipeline/pipeline/list" })).catch(() => null);
+        if (gone()) return;
+        const able = (r?.pipelines || []).filter((p) => p.stt_engine);
+        if (r && !able.length) {
+          this._endVoice(ls);
+          return this._note("No voice assistant in Home Assistant has speech-to-text set up.");
+        }
+        pipeline = (able.find((p) => p.id === r.preferred_pipeline) || able[0])?.id;
+      }
+      v.sub = Promise.resolve(this._h.connection.subscribeMessage((ev) => this._voiceEvent(ls, v, ev),
+        { type: "assist_pipeline/run", start_stage: "stt", end_stage: "stt", input: { sample_rate: v.ctx.sampleRate }, ...(pipeline ? { pipeline } : {}) }, { resubscribe: false }));
+      v.sub.catch((e) => {
+        if (gone()) return;
+        this._endVoice(ls);
+        this._note(`Voice didn't work: ${e?.message || "Home Assistant refused it"}`);
+      });
+    }
+    _sendAudio(v, chunk) {
+      if (v.handler == null || v.ended) return;
+      const d = new Uint8Array(1 + (chunk?.byteLength || 0));
+      d[0] = v.handler; // the first byte tells Home Assistant which request this sound belongs to
+      if (chunk) d.set(new Uint8Array(chunk), 1);
+      else v.ended = true; // an empty message ends the recording
+      try {
+        this._h.connection.socket.send(d);
+      } catch (_) {}
+    }
+    _voiceEvent(ls, v, ev) {
+      if (ls.voice !== v) return;
+      if (ev.type === "run-start") v.handler = ev.data?.runner_data?.stt_binary_handler_id ?? null;
+      else if (ev.type === "stt-start") {
+        v.live = true;
+        v.state = "listen";
+        v.buf.splice(0).forEach((c) => this._sendAudio(v, c));
+        if (v.finish) this._endVoice(ls, true);
+      } else if (ev.type === "stt-vad-end") this._endVoice(ls, true);
+      else if (ev.type === "stt-end") {
+        this._endVoice(ls);
+        this._heard(ev.data?.stt_output?.text || "");
+      } else if (ev.type === "error") {
+        this._endVoice(ls);
+        this._note(ev.data?.code === "stt-no-text-recognized" ? "I didn't catch that. Tap the microphone to try again." : `Voice didn't work: ${ev.data?.message || "unknown error"}`);
+      } else if (ev.type === "run-end") {
+        this._endVoice(ls);
+        this._note("I didn't catch that. Tap the microphone to try again.");
+      }
+      this._lastTouch = Date.now();
+      this._draw();
+    }
+    /* finish: stop recording but wait for the words. Otherwise drop everything. */
+    _endVoice(ls, finish) {
+      const v = ls.voice;
+      if (!v) return;
+      if (finish && !v.live && v.state === "start") {
+        if (!v.stream) return this._endVoice(ls); // the microphone never started
+        v.finish = true;
+      }
+      v.stream?.getTracks().forEach((x) => x.stop());
+      if (v.ctx && v.ctx.state !== "closed") v.ctx.close().catch(() => {});
+      if (v.live) this._sendAudio(v, null);
+      if (finish) {
+        v.state = "think";
+        return;
+      }
+      clearTimeout(v.timer);
+      v.sub?.then((stop) => stop?.()).catch(() => {});
+      ls.voice = null;
+    }
+    async _heard(text) {
+      const ls = this._ls;
+      const { op, id: said, items } = parseSaid(text, this._todoLists());
+      if (!items.length) return this._note("I didn't catch that. Tap the microphone to try again.");
+      const id = said || ls.id;
+      if (op === "add") {
+        this._pickList(id);
+        ls.page = 0;
+        return this._listAdd(id, items);
+      }
+      let list = this._listItems();
+      if (id !== ls.id) {
+        const r = await Promise.resolve(this._h.callWS({ type: "todo/item/list", entity_id: id })).catch(() => null);
+        if (this._ls !== ls) return;
+        if (!r) return this._note("That list couldn't be loaded.");
+        list = r.items;
+        this._pickList(id);
+      }
+      this._listDrop(op, id, list, items);
+    }
+    _listPage() {
+      const ls = this._ls;
+      const now = Date.now();
+      const W = this.clientWidth || 1000;
+      const H = this.clientHeight || 700;
+      const lists = this._todoLists();
+      const id = ls.id;
+      const s = this._s(id);
+      const dead = !s || s.state === "unavailable";
+      const flip = (act, page, pages, a, b, up) => `<button data-act="${act}" data-v="-1" aria-label="${a}" ${page ? "" : "disabled"}><ha-icon data-leaf icon="mdi:chevron-${up ? "up" : "left"}"></ha-icon></button><span>${page + 1} of ${pages}</span><button data-act="${act}" data-v="1" aria-label="${b}" ${page < pages - 1 ? "" : "disabled"}><ha-icon data-leaf icon="mdi:chevron-${up ? "down" : "right"}"></ha-icon></button>`;
+
+      const fit = Math.max(1, Math.floor((H - 28 - 66 - 52) / 56));
+      const sp = Math.ceil(lists.length / fit);
+      ls.side = Math.min(Math.max(0, ls.side), Math.max(0, sp - 1));
+      const side = `<div class="side"><button class="bk" data-act="wxback"><ha-icon data-leaf icon="mdi:chevron-left"></ha-icon><span>Back</span></button>
+        ${lists.slice(ls.side * fit, (ls.side + 1) * fit).map((l) => `<button class="cl ls ${l.id === id ? "sel" : ""}" data-key="${l.id}" data-act="list" data-v="${l.id}" aria-pressed="${l.id === id}"><span>${esc(l.name)}</span><b>${Number.isFinite(l.n) ? l.n : "\u2013"}</b></button>`).join("")}
+        <div class="sp"></div>${sp > 1 ? `<div class="pg">${flip("lside", ls.side, sp, "Previous lists", "More lists", true)}</div>` : ""}</div>`;
+
+      const typed = this._root.querySelector(".lin input")?.value.trim() || "";
+      const items = this._listItems();
+      const hits = typed.length > 1 ? new Set(findItems(items, typed).map((x) => x.uid)) : new Set();
+      ls.pend = ls.pend.filter((p) => p.until > now);
+      const rank = (x) => (hits.has(x.uid) ? 0 : x.wait ? 2 : x.status === "completed" ? 3 : 1);
+      const rows = [...items, ...ls.pend.filter((p) => p.id === id).map((p) => ({ ...p, wait: true }))].sort((a, b) => rank(a) - rank(b));
+      const mw = W - Math.min(290, Math.max(210, W * 0.22)) - 32;
+      const cols = Math.max(1, Math.min(3, Math.floor(mw / 300)));
+      const per = Math.max(1, Math.floor((H - 28 - 60 - 64 - 44 - 30 + 8) / 66));
+      const pages = Math.max(1, Math.ceil(rows.length / (per * cols)));
+      ls.page = Math.min(Math.max(0, ls.page), pages - 1);
+      const [tick, del] = [this._can(id, 4), this._can(id, 2)];
+      const due = (x) => {
+        if (!x.due) return "";
+        const day = /^\d{4}-\d\d-\d\d$/.test(x.due);
+        return `Due ${new Date(day ? `${x.due}T00:00` : x.due).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}`;
+      };
+      const grid = rows.slice(ls.page * per * cols, (ls.page + 1) * per * cols).map((x) => {
+        const done = x.status === "completed";
+        const sub = [due(x), x.description].filter(Boolean).join(". ");
+        return `<div class="li ${done ? "dn2" : ""} ${x.wait ? "wait" : ""} ${hits.has(x.uid) ? "hit" : ""}" data-key="${esc(x.uid || `new-${x.summary}`)}"><button class="nm" data-act="ldone" data-v="${esc(x.uid)}" role="checkbox" aria-checked="${done}" ${tick && !x.wait ? "" : "disabled style=opacity:1"}><ha-icon data-leaf icon="mdi:${done ? "check-circle" : "circle-outline"}" data-key="${done}"></ha-icon><div><b>${esc(x.summary)}</b>${sub ? `<span class="sub">${esc(sub)}</span>` : ""}</div></button>${del && !x.wait ? `<button class="rm" data-act="lrm" data-v="${esc(x.uid)}" aria-label="Delete ${esc(x.summary)}"><ha-icon data-leaf icon="mdi:trash-can-outline"></ha-icon></button>` : ""}</div>`;
+      }).join("");
+      const empty = dead ? "This list is offline." : ls.err ? "This list couldn't be loaded." : !ls.items ? "Loading\u2026" : "Nothing on this list.";
+
+      const v = ls.voice;
+      const note = ls.note && ls.note.until > now ? ls.note : null;
+      const line = v ? { start: "Starting the microphone\u2026", listen: "Listening\u2026", think: "Working out what you said\u2026" }[v.state]
+        : note ? note.text : 'Tap Speak and say "add milk" or "delete milk".';
+      const add = this._can(id, 1);
+      return `<section class="cal lists" data-key="lists">${side}<div class="cm" data-key="lm"><div class="ch"><b>${esc(s ? this._name({ entity: id }) : "Lists")}</b>${pages > 1 ? flip("lpage", ls.page, pages, "Previous items", "More items") : ""}</div>
+        <div class="lin" data-key="lin"><input type="text" enterkeyhint="done" autocomplete="off" autocapitalize="sentences" maxlength="255" aria-label="Item to add or delete" placeholder="Type an item" ${dead ? "disabled" : ""}>
+        <button data-act="ladd" ${typed && add ? "" : "disabled"}>Add</button><button data-act="ldel" ${hits.size && del ? "" : "disabled"}>Delete</button>
+        <button data-act="lmic" class="mic ${v && v.state !== "think" ? "on" : ""}" aria-label="${v ? "Stop listening" : "Add or delete by voice"}" ${dead || v?.state === "think" ? "disabled" : ""}><ha-icon data-leaf icon="mdi:microphone"></ha-icon><span>${v ? "Stop" : "Speak"}</span></button></div>
+        <div class="lnote ${v || note ? "hi" : ""}" data-key="note" role="status"><span>${esc(line)}</span>${!v && note?.undo ? '<button data-act="lundo">Undo</button>' : ""}</div>
+        ${rows.length ? `<div class="lit2" data-key="grid-${id}" style="grid-template-rows:repeat(${per},58px);grid-template-columns:repeat(${cols},minmax(0,1fr))">${grid}</div>` : `<div class="sub" data-key="empty">${empty}</div>`}</div></section>`;
+    }
+
     /* ---------- doorbell ---------- */
     _watchBell() {
       const d = this._c?.doorbell;
@@ -1144,6 +1566,19 @@
         forecast: () => this._openWx(),
         wxback: () => this._closePage(),
         cal: () => this._openCal(),
+        lists: () => this._openLists(),
+        list: () => {
+          this._ls.note = null;
+          this._pickList(v);
+        },
+        lpage: () => (this._ls.page += Number(v)),
+        lside: () => (this._ls.side += Number(v)),
+        ladd: () => this._listTyped("add"),
+        ldel: () => this._listTyped("delete"),
+        lrm: () => this._listRemove(this._ls.id, this._listItems().filter((x) => x.uid === v)),
+        ldone: () => this._listDone(this._ls.id, this._listItems().filter((x) => x.uid === v)),
+        lundo: () => this._listUndo(),
+        lmic: () => (this._ls.voice ? this._endVoice(this._ls, true) : this._listen()),
         calview: () => (this._cal.view = v),
         calnav: () => this._calMove(Number(v)),
         calnow: () => (this._cal.date = addDays(new Date(), 0)),
@@ -1302,9 +1737,9 @@
       if (!this._h || !this._c) return;
       const urgent = this._c.security_tab ? this._alerts().filter((x) => x.level > 1).length : 0;
       const t = document.createElement("template");
-      this._root.classList.toggle("wxon", !!(this._wx || this._cal));
+      this._root.classList.toggle("wxon", !!(this._wx || this._cal || this._ls));
       this._sky.style.inset = this._wx ? "0" : ""; // the sky covers the alarm side too while the forecast is open
-      t.innerHTML = this._cal ? this._calPage() : this._wx ? this._wxPage() :
+      t.innerHTML = this._ls ? this._listPage() : this._cal ? this._calPage() : this._wx ? this._wxPage() :
         this._alarm() +
         `<main class="main">${this._top()}<div class="body" data-key="${this._tab}${this._room ?? ""}">${this[`_t_${this._tab}`]()}</div>
         <nav class="nav">${this._tabs().map(([k, n, i]) =>
@@ -1328,7 +1763,7 @@
     /* Animated sky behind the Home tab. It is rebuilt only when the weather or day/night changes. */
     _weather() {
       const w = this._s(this._c.weather)?.state;
-      const x = this._c.weather_background !== false && !this._cal && (this._tab === "home" || this._wx) && SKY[w];
+      const x = this._c.weather_background !== false && !this._cal && !this._ls && (this._tab === "home" || this._wx) && SKY[w];
       this._root.classList.toggle("skyon", !!x);
       if (!x) this._root.classList.remove("skynight");
       this._sky.hidden = !x; // hidden elements don't animate, so other tabs cost nothing
@@ -1457,10 +1892,11 @@
       const people = (this._c.people || []).filter((p) => this._s(p.entity));
       const home = people.filter((p) => this._s(p.entity).state === "home").map((p) => this._name(p));
       return `<header class="top"><div class="clock">${time}<small>${ap || ""}</small></div>
-        <div><div>${d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</div>
+        <div class="dt"><div>${d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</div>
         ${people.length ? `<div class="sub">${home.length ? `Home: ${esc(home.join(", "))}` : "Nobody home"}</div>` : ""}</div>
         ${this._c.calendar !== false && this._calList().length ? `<button class="calb" data-act="cal" aria-label="Show the calendar"><ha-icon data-leaf icon="mdi:calendar-month"></ha-icon></button>` : ""}
-        ${w && !DEAD.includes(w.state) ? `<button class="r" data-act="forecast" aria-label="Show the forecast"><ha-icon data-leaf icon="${wi}"></ha-icon><div><b>${Math.round(w.attributes.temperature)}\u00b0</b><div class="sub">${wn}${feels != null ? `, feels ${Math.round(feels)}\u00b0` : ""}</div></div></button>` : ""}</header>`;
+        ${this._c.lists !== false && this._todoLists().length ? `<button class="calb" data-act="lists" aria-label="Show the lists"><ha-icon data-leaf icon="mdi:format-list-checks"></ha-icon></button>` : ""}
+        ${w && !DEAD.includes(w.state) ? `<button class="r" data-act="forecast" aria-label="Show the forecast"><ha-icon data-leaf icon="${wi}"></ha-icon><div><b>${Math.round(w.attributes.temperature)}\u00b0</b><div class="sub">${wn}${feels != null && this._w > 760 ? `, feels ${Math.round(feels)}\u00b0` : ""}</div></div></button>` : ""}</header>`;
     }
 
     _light(it, room) {

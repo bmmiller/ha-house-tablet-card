@@ -15,6 +15,8 @@ Everything is set in the dashboard YAML, so there is no need to edit the JavaScr
 | ![Full-screen forecast](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/forecast.png) | ![One room](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/room.png) | ![Cameras tab](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/cameras.png) |
 | **Calendar month** | **Calendar week** | **Climate while cooling** |
 | ![Calendar month view](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/calendar.png) | ![Calendar week view](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/calendar-week.png) | ![Climate tab in Auto while cooling](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/cooling.png) |
+| **Lists** | | |
+| ![Lists page](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/lists.png) | | |
 
 Screenshots use sample data.
 
@@ -147,6 +149,24 @@ Each calendar uses the color saved in Home Assistant. The Google Calendar integr
 ```
 
 Hidden calendar entities are left out. The calendar is for viewing only.
+
+### Lists
+
+Tap the list icon next to the calendar icon to see every to-do list in Home Assistant. It appears when there is at least one.
+
+- **Type** an item and press **Add**. To delete by typing, enter the item's name and press **Delete**. Matching items are outlined as you type.
+- **Speak** by tapping the microphone. Say "add milk", "delete milk" or "check off milk". Name a list to use another one: "add paper towels to the Costco list". Just "milk" adds milk.
+- To add several items by voice, pause between them: "milk, eggs, and bread". Without pauses, "mac and cheese" stays one item.
+- **Tap** an item to tick it off, or its trash can to delete it. Deleting shows **Undo** for ten seconds.
+
+If a name matches more than one item, nothing is deleted and the card asks for the full name.
+
+Voice uses the speech-to-text of your Home Assistant voice assistant, such as Home Assistant Cloud or Whisper. It needs a secure (https) address and permission to use the tablet's microphone. The microphone is on only while the button is red. The preferred assistant is used if it has speech-to-text, otherwise the first one that does. To choose one, or to hide the icon:
+
+```yaml
+        lists:               # optional; use "lists: false" to hide the icon
+          pipeline: 01abc...  # the assistant's ID
+```
 
 ### Security tab
 
