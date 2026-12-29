@@ -97,9 +97,15 @@ Add `doorbell` to show live video, with sound, when someone rings.
           camera: camera.front_door
           name: Front door
           seconds: 60   # how long it stays open after the ring or the last touch
+          # Optional quick replies, spoken by the doorbell
+          speaker: media_player.front_door_speaker
+          tts: tts.home_assistant_cloud
+          replies:      # up to 6
+            - One moment, please
+            - { name: Leave package, message: "Please leave the package by the door. Thank you!" }
 ```
 
-The popup covers the right side only, so the alarm panel stays usable. Browsers block sound until the page has been touched once since it loaded; until then the popup opens muted with a **Turn sound on** button. The card can't wake a tablet whose screen is off. Talking to the visitor is not supported.
+The popup covers the right side only, so the alarm panel stays usable. Browsers block sound until the page has been touched once since it loaded; until then the popup opens muted with a **Turn sound on** button. The card can't wake a tablet whose screen is off. Live talk is not supported, but tapping a quick reply speaks it through the doorbell.
 
 ### Weather background
 

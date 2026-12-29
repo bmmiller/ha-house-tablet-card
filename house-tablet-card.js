@@ -287,6 +287,9 @@
   .ring .vid img,.ring .live,.ring .live>*{position:absolute;inset:0;width:100%;height:100%} .ring .vid img{object-fit:contain}
   .ring .rb{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px;flex:none}
   .ring .rb button{height:72px;border-radius:var(--r);background:var(--tile2);font-size:20px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:10px}
+  .ring .rq{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:12px;flex:none}
+  .ring .rq button{min-height:72px;border-radius:var(--r);background:var(--tile);font-size:18px;font-weight:600;line-height:1.2;padding:8px 12px;text-align:center}
+  .ring .rq button.on{background:var(--lit);color:var(--lit-ink)} .ring .rq button:disabled:not(.on){opacity:.5}
   .ring .rb button.on{background:var(--lit);color:var(--lit-ink)}
   .nav{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px;padding:8px 24px 16px}
   .nav button{min-height:68px;border-radius:var(--r);background:var(--tile);display:flex;align-items:center;justify-content:center;
@@ -557,6 +560,26 @@
       };
       this._loadPlayer();
     }
+    /* Quick replies are spoken by the doorbell. They need a speaker and a text-to-speech entity. */
+    _replies() {
+      const d = this._c.doorbell;
+      return d.speaker && d.tts ? (d.replies || []).slice(0, 6).map((r) => (typeof r === "string" ? { name: r, message: r } : { name: r.name || r.message, message: r.message || r.name })) : [];
+    }
+    _reply(i) {
+      const ring = this._ring;
+      const r = ring && this._replies()[i];
+      if (!r || ring.saying != null) return;
+      ring.saying = i;
+      const done = () => {
+        clearTimeout(t);
+        if (ring.saying === i) ring.saying = null;
+        ring.touched = Date.now();
+        this._draw();
+      };
+      const t = setTimeout(done, 20000); // in case no answer comes back
+      const d = this._c.doorbell;
+      this._call("tts", "speak", { entity_id: d.tts, media_player_entity_id: d.speaker, message: r.message }).catch(() => {}).then(done);
+    }
     _closeRing() {
       this._ring = null;
       this._player?.remove(); // also ends the video stream
@@ -580,8 +603,12 @@
       const url = s?.attributes.entity_picture;
       const at = new Date(this._ring.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
       const on = this._ring.sound;
+      const say = this._ring.saying;
+      const rs = this._replies();
+      const cols = rs.length > 4 ? 3 : rs.length > 3 && this._w < 850 ? 2 : rs.length;
       return `<section class="ring" data-key="ring" role="dialog" aria-label="Doorbell"><div class="rh"><ha-icon data-leaf icon="mdi:doorbell"></ha-icon><div><b>Someone is at the door</b><span class="sub">${esc(d.name || "Front door")}, ${at}</span></div></div>
         <div class="vid">${url ? `<img alt="" src="${esc(url)}&t=${this._camTick}">` : ""}<div class="live" data-leaf></div></div>
+        ${rs.length ? `<div class="rq" style="--n:${cols}">${rs.map((r, i) => `<button data-act="reply" data-v="${i}" class="${say === i ? "on" : ""}" ${say != null ? "disabled" : ""}>${say === i ? "Speaking\u2026" : esc(r.name)}</button>`).join("")}</div>` : ""}
         <div class="rb"><button data-act="ringsound" class="${on ? "on" : ""}" aria-pressed="${on}"><ha-icon data-leaf icon="${on ? "mdi:volume-high" : "mdi:volume-off"}"></ha-icon><span>${on ? "Sound on" : "Turn sound on"}</span></button><button data-act="ringclose"><ha-icon data-leaf icon="mdi:close"></ha-icon><span>Close</span></button></div></section>`;
     }
     /* Put the live player over the snapshot, once, and keep it up to date. */
@@ -680,6 +707,7 @@
         humpower: () => this._call("humidifier", this._s(v)?.state === "on" ? "turn_off" : "turn_on", { entity_id: v }).catch(() => {}),
         more: () => this._more(v),
         ringclose: () => this._closeRing(),
+        reply: () => this._reply(Number(v)),
         ringsound: () => (this._ring.sound = !this._ring.sound),
         alloff: () => {
           if (this._confirm("alloff"))
