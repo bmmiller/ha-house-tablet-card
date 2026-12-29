@@ -77,6 +77,12 @@ views:
           - { entity: camera.front_door, name: Front door }
 ```
 
+### Weather background
+
+With `weather` set, the Home tab shows an animated sky that follows the current conditions: sun, clouds, rain, snow, hail, fog, wind, lightning, or stars and a moon. Day and night come from `sun.sun`. The animation runs only while the Home tab is showing, and stays still on devices set to reduce motion.
+
+To turn it off, add `weather_background: false` next to `weather`.
+
 ### Security tab
 
 Add `security_tab` to show a tab with active alerts, sensor status, battery levels and cameras. The tab button shows how many alerts need attention.

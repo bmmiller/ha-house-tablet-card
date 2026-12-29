@@ -2,7 +2,7 @@
  * Everything shown is set in the dashboard YAML; you should not need to edit this file.
  * The PIN is never stored or checked here. It is sent to Home Assistant, which checks it. */
 (() => {
-  const VERSION = "2026.12.2";
+  const VERSION = "2026.12.3";
 
   const esc = (v) =>
     String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -98,11 +98,88 @@
   const EVENT_KINDS = { smoke: "smoke", co: "carbon_monoxide", glass_break: "glass", tamper: "tamper" };
   const GAP = 12;
 
+  /* ---------- weather background ----------
+   * Only transforms and opacity are animated, so a wall tablet can run it all day. */
+  const SKY = {
+    "clear-night": { stars: 1 },
+    sunny: { sun: 1, stars: 1 },
+    partlycloudy: { sun: 1, stars: 1, clouds: 3 },
+    cloudy: { clouds: 6, grey: 1 },
+    fog: { fog: 1, grey: 1 },
+    hail: { clouds: 5, grey: 1, hail: 1 },
+    lightning: { clouds: 6, storm: 1, flash: 1 },
+    "lightning-rainy": { clouds: 6, storm: 1, flash: 1, rain: 2 },
+    pouring: { clouds: 6, storm: 1, rain: 2 },
+    rainy: { clouds: 5, grey: 1, rain: 1 },
+    snowy: { clouds: 4, grey: 1, snow: 1 },
+    "snowy-rainy": { clouds: 5, grey: 1, snow: 1, rain: 1 },
+    windy: { sun: 1, stars: 1, clouds: 3, wind: 1 },
+    "windy-variant": { clouds: 6, grey: 1, wind: 1 },
+    exceptional: { clouds: 6, storm: 1 },
+  };
+  /* A repeating square of drops, flakes or stars. The fixed seed keeps it the same on every load. */
+  const speckle = (n, size, seed, draw) => {
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const body = Array.from({ length: n }, () => draw(rnd, size)).join("");
+    return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}">${body}</svg>`)}")`;
+  };
+  const dot = (min, max) => (r, s) => {
+    const q = min + r() * (max - min);
+    return `<circle cx="${(q + r() * (s - 2 * q)).toFixed(1)}" cy="${(q + r() * (s - 2 * q)).toFixed(1)}" r="${q.toFixed(1)}" fill="#fff" opacity="${(0.45 + r() * 0.55).toFixed(2)}"/>`;
+  };
+  const drop = (len) => (r, s) => {
+    const x = (2 + r() * (s - 4)).toFixed(1);
+    const y = r() * (s - len);
+    return `<path d="M${x} ${y.toFixed(1)}v${len}" stroke="#cfe6ff" stroke-width="1.6" stroke-linecap="round" opacity="${(0.35 + r() * 0.5).toFixed(2)}"/>`;
+  };
+  const SKY_CSS = `
+  .sky{position:absolute;inset:0 0 0 max(250px,22%);overflow:hidden;pointer-events:none;contain:strict;transition:opacity .8s}
+  .sky[hidden]{display:none}
+  .sky.day{background:linear-gradient(#1d5c98,#2f78b3 55%,#4a8fbf)} .sky.night{background:linear-gradient(#060b1c,#101d3c 60%,#1b2c50)}
+  .sky.day.grey{background:linear-gradient(#3b4a58,#52626f)} .sky.night.grey{background:linear-gradient(#0d1219,#1d2631)}
+  .sky.day.storm{background:linear-gradient(#1c242e,#36424f)} .sky.night.storm{background:linear-gradient(#080b10,#161d27)}
+  .sky i{position:absolute;display:block}
+  .sky .sun{width:620px;height:620px;left:46%;top:-330px;margin-left:-310px;border-radius:50%;
+    background:radial-gradient(circle,#ffe9a8 0 13%,rgba(255,214,110,.6) 14%,rgba(255,205,95,.22) 34%,transparent 68%);animation:glow 9s ease-in-out infinite alternate}
+  .sky .moon{width:74px;height:74px;left:50%;top:14px;border-radius:50%;background:radial-gradient(circle at 38% 40%,#f4f1de 0 45%,#d9d6c3);box-shadow:0 0 60px 18px rgba(220,226,255,.22)}
+  .sky .stars{inset:0;background-image:${speckle(46, 420, 71, dot(0.5, 1.6))};animation:twinkle 5s ease-in-out infinite alternate}
+  .sky .stars.b{background-image:${speckle(22, 510, 1913, dot(0.8, 2))};animation-duration:7.5s;animation-delay:-3s}
+  .sky .cloud{width:560px;height:210px;left:-580px;animation:drift 120s linear infinite;
+    background:radial-gradient(closest-side,rgba(255,255,255,.5),transparent) 0 60px/300px 150px no-repeat,
+      radial-gradient(closest-side,rgba(255,255,255,.55),transparent) 130px 0/320px 200px no-repeat,
+      radial-gradient(closest-side,rgba(255,255,255,.45),transparent) 270px 50px/290px 150px no-repeat}
+  .sky.grey .cloud{opacity:.55} .sky.storm .cloud{opacity:.28} .sky.night .cloud{opacity:.2}
+  .sky.wind .cloud{animation-duration:38s}
+  .sky .rain{inset:-25% -15%;background-image:${speckle(26, 320, 4099, drop(22))};animation:fall320 .8s linear infinite;opacity:.55}
+  .sky .rain.b{background-image:${speckle(20, 320, 887, drop(34))};animation-duration:.55s;opacity:.7}
+  .sky .hail{inset:-25% -15%;background-image:${speckle(20, 320, 2203, dot(1.6, 3))};animation:fall320 .6s linear infinite;opacity:.85}
+  .sky .sway{inset:0 -40px;animation:sway 7s ease-in-out infinite alternate} .sky .sway.b{animation-duration:11s;animation-delay:-4s}
+  .sky .snow{inset:-420px 0 0;background-image:${speckle(30, 420, 331, dot(1.2, 2.6))};animation:snow 13s linear infinite;opacity:.8}
+  .sky .sway.b .snow{background-image:${speckle(16, 420, 5437, dot(2.4, 4.6))};animation-duration:8s}
+  .sky .fog{left:-60%;width:220%;height:46%;animation:fog 46s ease-in-out infinite alternate;
+    background:radial-gradient(closest-side,rgba(226,234,240,.42),transparent) 0 0/50% 100%}
+  .sky .gust{left:-45%;width:40%;height:3px;border-radius:3px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.6),transparent);animation:gust 5s ease-in infinite}
+  .sky .flash{inset:0;background:radial-gradient(circle at 60% 0,#eef4ff,rgba(190,210,255,.45) 60%,transparent);opacity:0;animation:flash 11s linear infinite}
+  @keyframes glow{to{transform:scale(1.09)}} @keyframes twinkle{from{opacity:.35}to{opacity:1}}
+  @keyframes drift{to{transform:translate3d(2600px,0,0)}}
+  @keyframes fall320{from{transform:rotate(8deg) translate3d(0,-320px,0)}to{transform:rotate(8deg) translate3d(0,0,0)}}
+  @keyframes snow{to{transform:translate3d(0,420px,0)}} @keyframes sway{from{transform:translate3d(-28px,0,0)}to{transform:translate3d(28px,0,0)}}
+  @keyframes fog{to{transform:translate3d(22%,0,0)}} @keyframes gust{45%,to{transform:translate3d(380%,0,0)}}
+  @keyframes flash{0%,91%,100%{opacity:0}92%{opacity:.55}94%{opacity:.08}95%{opacity:.35}98%{opacity:0}}
+  .skyon{background:none!important}
+  .skyon .top{text-shadow:0 1px 5px rgba(0,0,0,.65)} .skyon .top .sub{color:#eef3f7}
+  .skyon .main .tile:not(.lit):not(.sure),.skyon .chip,.skyon .nav button:not(.sel){background:rgba(20,26,32,.87)}
+  .skynight .main .tile:not(.lit):not(.sure),.skynight .chip,.skynight .nav button:not(.sel){background:rgba(43,53,65,.88)}
+  .skyon .thermo button.pm{background:rgba(255,255,255,.14)}
+  @media (orientation:portrait){.sky{inset:max(420px,44%) 0 0 0}}
+  @media (prefers-reduced-motion:reduce){.sky i{animation:none!important} .sky .gust,.sky .flash{display:none} .sky .cloud{left:12%}.sky .cloud:nth-of-type(even){left:55%}}
+  `;
+
   const CSS = `
-  :host{display:block;--bg:#101418;--tile:#1d242b;--tile2:#29323b;--ink:#f4f6f7;--dim:#b3bdc6;
+  :host{display:block;position:relative;overflow:hidden;background:var(--bg);--bg:#101418;--tile:#1d242b;--tile2:#29323b;--ink:#f4f6f7;--dim:#b3bdc6;
     --lit:#ffd98a;--lit-ink:#2b1f05;--bad:#ff8a73;--r:18px}
   *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
-  .root{display:grid;grid-template-columns:minmax(250px,22%) minmax(0,1fr);height:100%;background:var(--bg);color:var(--ink);
+  .root{position:relative;display:grid;grid-template-columns:minmax(250px,22%) minmax(0,1fr);height:100%;background:var(--bg);color:var(--ink);
     font-family:Roboto,system-ui,sans-serif;font-size:18px;line-height:1.25;overflow:hidden;
     user-select:none;-webkit-user-select:none;touch-action:manipulation}
   button{font:inherit;color:inherit;border:0;background:none;text-align:left;cursor:pointer;touch-action:manipulation}
@@ -214,8 +291,9 @@
     constructor() {
       super();
       this.attachShadow({ mode: "open" });
-      this.shadowRoot.innerHTML = `<style>${CSS}</style><div class="root"></div>`;
+      this.shadowRoot.innerHTML = `<style>${CSS}${SKY_CSS}</style><div class="sky" aria-hidden="true" hidden></div><div class="root"></div>`;
       this._root = this.shadowRoot.querySelector(".root");
+      this._sky = this.shadowRoot.querySelector(".sky");
       this._tab = "home";
       this._pin = "";
       this._msg = "";
@@ -551,6 +629,7 @@
           `<button data-act="tab" data-v="${k}" class="${k === this._tab ? "sel" : ""}"><ha-icon data-leaf icon="${i}"></ha-icon><span>${n}</span>${k === "security" && urgent ? `<span class="badge" aria-label="${urgent} alerts">${urgent}</span>` : ""}</button>`).join("")}</nav></main>` +
         (this._toast ? `<div class="toast" role="alert">${esc(this._toast.text)}</div>` : "");
       morph(this._root, t.content);
+      this._weather();
       // Nothing scrolls: every tab is laid out for the space it really has.
       const body = this._root.querySelector(".body");
       const w = body.clientWidth - 48;
@@ -560,6 +639,36 @@
         this._ht = h;
         this._draw(true);
       }
+    }
+
+    /* Animated sky behind the Home tab. It is rebuilt only when the weather or day/night changes. */
+    _weather() {
+      const w = this._s(this._c.weather)?.state;
+      const x = this._c.weather_background !== false && this._tab === "home" && SKY[w];
+      this._root.classList.toggle("skyon", !!x);
+      if (!x) this._root.classList.remove("skynight");
+      this._sky.hidden = !x; // hidden elements don't animate, so other tabs cost nothing
+      if (!x) return;
+      const sun = this._s("sun.sun")?.state;
+      const hour = new Date().getHours();
+      const night = w === "clear-night" || (sun ? sun === "below_horizon" : hour < 6 || hour >= 20);
+      const key = `${w}|${night}`;
+      this._root.classList.toggle("skynight", night);
+      if (key === this._skyKey) return;
+      this._skyKey = key;
+      this._sky.className = ["sky", night ? "night" : "day", x.grey && "grey", x.storm && "storm", x.wind && "wind"].filter(Boolean).join(" ");
+      const slow = x.wind ? 38 : 120;
+      const many = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join("");
+      this._sky.innerHTML =
+        (night && x.stars ? `<i class="stars"></i><i class="stars b"></i><i class="moon"></i>` : "") +
+        (!night && x.sun ? `<i class="sun"></i>` : "") +
+        many(x.clouds || 0, (i) => `<i class="cloud" style="top:${[-70, 40, 210, -30, 330, 130][i]}px;animation-delay:-${((i * 0.37 + 0.12) % 1 * 0.62 * slow).toFixed(1)}s"></i>`) +
+        (x.fog ? many(4, (i) => `<i class="fog" style="top:${i * 20 - 6}%;animation-duration:${38 + i * 9}s;animation-delay:-${i * 13}s"></i>`) : "") +
+        (x.rain ? `<i class="rain"></i>` : "") + (x.rain > 1 ? `<i class="rain b"></i>` : "") +
+        (x.hail ? `<i class="hail"></i>` : "") +
+        (x.snow ? `<i class="sway"><i class="snow"></i></i><i class="sway b"><i class="snow"></i></i>` : "") +
+        (x.wind ? many(5, (i) => `<i class="gust" style="top:${8 + i * 19}%;animation-delay:-${(i * 1.7).toFixed(1)}s;animation-duration:${(4.2 + i * 0.6).toFixed(1)}s"></i>`) : "") +
+        (x.flash ? `<i class="flash"></i>` : "");
     }
 
     /* ---------- layout without scrolling ---------- */
