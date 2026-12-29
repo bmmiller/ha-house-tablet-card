@@ -4,6 +4,14 @@ A full-screen Home Assistant wall panel for tablets around 11 inches. The alarm 
 
 Everything is set in the dashboard YAML, so there is no need to edit the JavaScript.
 
+![Home tab with the alarm disarmed](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/home.png)
+
+| Keypad while armed | Lights | Climate |
+|---|---|---|
+| ![PIN keypad](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/keypad.png) | ![Lights tab](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/lights.png) | ![Climate tab](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/climate.png) |
+
+Screenshots use sample data.
+
 ## Install with HACS
 
 1. In HACS, open the three-dot menu and choose **Custom repositories**.
