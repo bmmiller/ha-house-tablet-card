@@ -10,9 +10,11 @@ Everything is set in the dashboard YAML, so there is no need to edit the JavaScr
 |---|---|---|
 | ![Security tab with a low battery alert](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/security.png) | ![Rooms tab](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/rooms.png) | ![Lights tab](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/lights.png) |
 | **Climate** | **Keypad while armed** | **Doorbell popup** |
-| ![Climate tab with humidity controls](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/climate.png) | ![PIN keypad](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/keypad.png) | ![Doorbell popup with quick replies](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/doorbell.png) |
+| ![Climate tab while heating](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/climate.png) | ![PIN keypad](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/keypad.png) | ![Doorbell popup with quick replies](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/doorbell.png) |
 | **Forecast** | **One room** | **Cameras** |
 | ![Full-screen forecast](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/forecast.png) | ![One room](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/room.png) | ![Cameras tab](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/cameras.png) |
+| **Calendar month** | **Calendar week** | **Climate while cooling** |
+| ![Calendar month view](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/calendar.png) | ![Calendar week view](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/calendar-week.png) | ![Climate tab in Auto while cooling](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/cooling.png) |
 
 Screenshots use sample data.
 
@@ -121,9 +123,17 @@ To turn it off, add `weather_background: false` next to `weather`.
 
 Tap the weather in the top corner for a full-screen forecast with current conditions, the next hours and the coming days. **Back** returns to the tab you were on. The alarm panel is hidden while the forecast is open, and comes back by itself if the alarm starts arming, needs a PIN or goes off, or if someone rings the doorbell. It shows whatever hourly and daily forecasts your `weather` entity provides.
 
+### Climate
+
+The Climate tab has a large thermostat like Home Assistant's own: the target on a dial, the current temperature, minus and plus, and buttons for the modes your thermostat offers. **Auto** is Home Assistant's heat/cool mode. It has two targets: tap **Heat to** or **Cool to**, then use minus and plus. **Off** needs a second tap.
+
+While the system is heating, every thermostat tile turns orange with flames. While it is cooling, the tile turns blue with a spinning fan. This follows what the equipment is doing, not the selected mode, so a thermostat set to Heat stays dark while it is idle. The animation stops if the device asks for reduced motion.
+
+Set `name` under `climate` to change the heading from "Thermostat". Room sensors are shown as small readouts.
+
 ### Calendar
 
-Tap the calendar icon next to the date for a full-screen calendar with month, week and day views. It appears when Home Assistant has any calendars. Tap a day in the month or week view to open it, and tap an event for its details.
+Tap the calendar icon next to the date for a full-screen calendar with month, week and day views. It appears when Home Assistant has any calendars. In the month view, double-tap a day to open that day, or double-tap a **Week** button on the left to open that week. In the week view, tap a day's name to open it. Tap an event in the week or day view for its details.
 
 Tick the calendars to show on the left. The choice is saved in your Home Assistant user profile, so it is the same on every device signed in as that user. An event that is on more than one calendar is shown once.
 

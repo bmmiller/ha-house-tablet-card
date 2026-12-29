@@ -97,6 +97,24 @@
   };
   const EVENT_KINDS = { smoke: "smoke", co: "carbon_monoxide", glass_break: "glass", tamper: "tamper" };
   const GAP = 12;
+  const HVAC = {
+    heat: ["Heat", "mdi:fire"],
+    cool: ["Cool", "mdi:snowflake"],
+    heat_cool: ["Auto", "mdi:sun-snowflake-variant"],
+    auto: ["Auto", "mdi:thermostat-auto"],
+    dry: ["Dry", "mdi:water-percent"],
+    fan_only: ["Fan", "mdi:fan"],
+    off: ["Off", "mdi:power"],
+  };
+  const deg = (v) => `${Math.round(v * 10) / 10}\u00b0`;
+  // Flames along the bottom of a tile that is heating: left %, height %, seconds.
+  const FLAMES = [[-3, 62, 1.3], [9, 92, 1.7], [22, 58, 1.1], [34, 78, 1.5], [47, 54, 1.2], [59, 88, 1.8], [72, 60, 1.25], [84, 96, 1.6], [96, 58, 1.15]];
+  const FLAME = '<path d="M10 0C12 6 19 10 19 19A9 9 0 0 1 1 19C1 14 4 12 5 8C7 9 8 11 8 13C10 9 11 5 10 0Z"/><path class="in" d="M10 13C11 16 14 18 14 22A4 5 0 0 1 6 22C6 19 9 17 10 13Z"/>';
+  const FAN = [0, 90, 180, 270].map((r) => `<path transform="rotate(${r} 50 50)" d="M50 45C41 36 38 16 50 5C63 3 71 15 65 27C61 35 54 38 53 46Z"/>`).join("") + '<circle cx="50" cy="50" r="7"/>';
+  const FX = {
+    hot: `<i class="fx" data-key="fx-hot" data-leaf aria-hidden="true">${FLAMES.map(([x, h, s], i) => `<svg viewBox="0 0 20 28" style="left:${x}%;height:${h}%;animation-duration:${s}s;animation-delay:-${i * 0.37}s">${FLAME}</svg>`).join("")}</i>`,
+    cold: `<i class="fx" data-key="fx-cold" data-leaf aria-hidden="true"><svg class="fan" viewBox="0 0 100 100">${FAN}</svg>${[14, 32, 50, 68, 86].map((y, i) => `<u style="top:${y}%;animation-duration:${1.9 + (i % 3) * 0.5}s;animation-delay:-${i * 0.8}s"></u>`).join("")}</i>`,
+  };
   const CAL_KEY = "house_tablet_card_calendars";
   // For calendars that have no color of their own.
   const PALETTE = ["#4285f4", "#ef6c00", "#0b8043", "#8e24aa", "#d81b60", "#00897b", "#f6bf26", "#7986cb", "#d50000", "#7cb342", "#039be5", "#a1887f", "#c0ca33", "#9e69af"];
@@ -248,7 +266,7 @@
   .slim .room b{font-size:18px!important} .row .room b{font-size:18px!important}
   .row .tile.thermo,.slim .tile.thermo{padding:6px 8px;gap:4px} .row .thermo .t strong,.slim .thermo .t strong{font-size:26px}
   .row .thermo button.pm,.slim .thermo button.pm{height:100%;max-height:58px;width:44px} .row .thermo .sub ha-icon,.slim .thermo .sub ha-icon{display:none}
-  .slim .thermo .sub{font-size:15px}
+  .slim .tile.thermo{gap:2px} .slim .thermo button.pm{width:40px} .slim .thermo .sub{font-size:14px;letter-spacing:-.2px}
   .tile .line{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%}
   .tile .batt{display:inline-flex;align-items:center;gap:2px;font-size:15px;color:var(--dim);white-space:nowrap;margin-left:auto}
   .batt ha-icon{--mdc-icon-size:20px} .tile .batt.low{color:var(--bad);font-weight:700}
@@ -272,14 +290,38 @@
   .chip{background:var(--tile);border-radius:14px;padding:10px 14px;min-width:0}
   .chip b{display:flex;align-items:center;gap:8px;font-size:18px;margin-top:2px} .chip ha-icon{--mdc-icon-size:26px} .chip.bad b{color:var(--bad)}
   .chip .sub{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .tile.thermo{flex-direction:row;align-items:center;gap:10px}
+  .tile.thermo{flex-direction:row;align-items:center;gap:4px;padding:12px 10px}
   .thermo .t{flex:1;min-width:0} .thermo .t strong{font-size:40px;line-height:1.05;display:block}
   .thermo button.pm{width:58px;height:64px;border-radius:14px;background:var(--tile2);font-size:34px;text-align:center;flex:none}
-  .thermo.big{height:128px;padding:12px 20px;gap:18px} .thermo.big .t strong{font-size:58px}
-  .thermo.big button.pm{width:104px;height:100px;font-size:52px}
-  .ctop{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px} .ctop .thermo.big{height:auto;padding:12px 16px;gap:10px}
-  .ctop .thermo.big button.pm{width:84px}
-  .ctop.narrow .thermo.big button.pm{width:64px} .ctop.narrow .tile.hum{gap:6px} .ctop.narrow .hum button:not(.t){width:42px}
+  .thermo.hot,.hvac.hot{background:linear-gradient(#a83c06,#cf5410)!important;color:#fff} .thermo.cold,.hvac.cold{background:linear-gradient(#0d4f9e,#1769c4)!important;color:#fff}
+  .hot,.cold{position:relative} .hot>*,.cold>*{position:relative} .hot .sub,.cold .sub{color:#fff!important} .hot .t,.cold .t{text-shadow:0 1px 4px rgba(0,0,0,.55)}
+  .hot button.pm,.cold button.pm{background:rgba(0,0,0,.28)!important}
+  .fx{position:absolute!important;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none}
+  .fx svg{position:absolute;bottom:-5%;transform:translateX(-50%);transform-origin:50% 100%;fill:#ff8c1a;opacity:.62;animation:flick 1.4s ease-in-out infinite alternate} .fx svg .in{fill:#ffd257}
+  .fx .fan{height:130%;top:-15%;bottom:auto;left:50%;margin-left:0;transform-origin:50% 50%;fill:#9fd0ff;opacity:.4;animation:spin 1.6s linear infinite}
+  .fx u{position:absolute;left:0;width:34%;height:3px;border-radius:2px;background:linear-gradient(90deg,transparent,#d9eeff);animation:wind 2s linear infinite}
+  .hvac .fx svg{max-height:210px;height:34%} .hvac .fx svg:nth-of-type(even){height:44%} .hvac .fx .fan{height:auto;width:120px;top:10px;left:auto;right:10px;opacity:.9;transform:none}
+  @keyframes flick{0%{transform:translateX(-50%) scale(1,.82) skewX(-3deg)}45%{transform:translateX(-50%) scale(.93,1.04) skewX(3deg)}100%{transform:translateX(-50%) scale(1.05,.92) skewX(-1deg)}}
+  @keyframes spin{from{transform:translateX(-50%) rotate(0)}to{transform:translateX(-50%) rotate(360deg)}} @keyframes spin2{to{transform:rotate(360deg)}} .hvac .fx .fan{animation-name:spin2}
+  @keyframes wind{from{transform:translateX(-110%);opacity:0}30%{opacity:.8}to{transform:translateX(320%);opacity:0}}
+  @media (prefers-reduced-motion:reduce){.fx svg,.fx u{animation:none!important} .fx u{display:none}}
+  .cwrap{display:grid;grid-template-columns:var(--hw) minmax(0,1fr);gap:12px} .cwrap.tall{grid-template-columns:minmax(0,1fr);grid-template-rows:var(--hh) minmax(0,1fr)}
+  .cside{display:flex;flex-direction:column;gap:12px;min-width:0;min-height:0} .cside>*{flex:none}
+  .cside .slim:not(.row) .tile{padding:8px 14px;gap:2px} .cside .slim:not(.row) .tile>ha-icon{--mdc-icon-size:32px} .cside .slim .tile b{font-size:17px;line-height:1.15}
+  .hvac{--h:#ff8a3d;--c:#4aa8ff;background:var(--tile);border-radius:var(--r);padding:14px 16px;display:flex;flex-direction:column;justify-content:space-between;align-items:center;min-width:0;min-height:0;overflow:hidden}
+  .hvac.hot,.hvac.cold{--h:#fff;--c:#fff}
+  .hvac .hd{width:100%;height:44px;display:block;background:none;line-height:1.15;font-size:inherit} .hvac .hd b{font-size:20px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .hvac .hd .sub{font-size:17px}
+  .hvac .dial{position:relative;width:var(--d);height:var(--d);flex:none} .hvac .dial svg{width:100%;height:100%;display:block;overflow:visible} .hvac circle{fill:none;stroke-width:13;stroke-linecap:round}
+  .hvac .bg{stroke:rgba(255,255,255,.17)} .hvac .ah{stroke:var(--h)} .hvac .ac{stroke:var(--c)} .hvac .dot{fill:#fff;stroke:rgba(0,0,0,.45);stroke-width:2}
+  .hvac .mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:calc(var(--d)*.062);line-height:1.2;pointer-events:none;text-shadow:0 1px 4px rgba(0,0,0,.35)}
+  .hvac .mid strong{font-size:calc(var(--d)*.27);line-height:1.05;font-weight:700} .hvac .mid .two{display:flex;gap:calc(var(--d)*.03);pointer-events:auto}
+  .hvac .mid .two button{background:none;border-radius:12px;padding:4px 8px;text-align:center;font-size:calc(var(--d)*.055);opacity:.6;border:2px solid transparent} .hvac .mid .two button.sel{opacity:1;border-color:currentColor} .hvac .mid .two strong{font-size:calc(var(--d)*.17);line-height:1.25;display:block}
+  .hvac .mid .two.half strong{font-size:calc(var(--d)*.125)}
+  .hvac .pms{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:calc(var(--d)*.08)} .hvac button.pm{width:calc(var(--d)*.23);height:calc(var(--d)*.23);border-radius:50%;background:var(--tile2);font-size:calc(var(--d)*.12);line-height:1;text-align:center;flex:none}
+  .hvac .modes{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:8px;width:100%} .hvac .modes button{height:64px;border-radius:14px;background:var(--tile2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:16px;font-weight:600;padding:0;white-space:nowrap}
+  .hot .modes button,.cold .modes button{background:rgba(0,0,0,.34)} .hvac .modes button.sel{background:#fff;color:#12181d} .hvac .modes button.sel.heat{color:#a83c06} .hvac .modes button.sel.cool{color:#0d4f9e} .hvac .modes button.sure{background:var(--lit);color:var(--lit-ink)}
+  .tcs{display:grid;gap:8px} .tc{background:var(--tile);border-radius:12px;padding:0 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:16px;min-width:0} .tc span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .tc b{font-size:18px;flex:none}
+  .hums.narrow .tile.hum{gap:6px} .hums.narrow .hum button:not(.t){width:42px}
   .hums{display:grid;grid-auto-rows:minmax(0,1fr);gap:12px;min-width:0}
   .tile.hum{flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;padding:6px 10px}
   .hum button{height:100%;max-height:60px;width:50px;border-radius:12px;background:var(--tile2);font-size:28px;flex:none;display:flex;align-items:center;justify-content:center}
@@ -324,9 +366,11 @@
   .cal .ch button{height:52px;border-radius:14px;background:var(--tile);font-size:17px;font-weight:600;padding:0 14px;display:flex;align-items:center;justify-content:center;flex:none}
   .cal .seg{display:flex;background:var(--tile);border-radius:14px;flex:none} .cal .seg button{background:none;color:var(--dim)} .cal .seg button.sel{background:var(--ink);color:#12181d}
   .cal .err{font-size:15px;color:var(--bad);flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .cal .dow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;height:20px;flex:none;font-size:15px;color:var(--dim);text-align:center}
-  .cal .mon{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:4px;flex:1;min-height:0}
+  .cal .dow{display:grid;grid-template-columns:44px repeat(7,minmax(0,1fr));gap:4px;height:20px;flex:none;font-size:15px;color:var(--dim);text-align:center}
+  .cal .mon{display:grid;grid-template-columns:44px repeat(7,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:4px;flex:1;min-height:0}
   .cal .mon>button{background:var(--tile);border-radius:10px;padding:3px 4px;display:flex;flex-direction:column;gap:2px;min-width:0;min-height:0;overflow:hidden;justify-content:flex-start}
+  .cal .mon>button{touch-action:manipulation} .cal .mon>.today{background:#4a4024;box-shadow:inset 0 0 0 3px var(--lit)} .cal .mon>.pick{box-shadow:inset 0 0 0 3px #fff}
+  .cal .mon>.wb{background:var(--tile2);align-items:center;justify-content:center;font-size:15px;font-weight:600;gap:4px;padding:0} .cal .wb span{writing-mode:vertical-rl;transform:rotate(180deg)} .cal .wb ha-icon{--mdc-icon-size:22px}
   .cal .mon>.out{background:#151a1f} .cal .mon>.out>*{opacity:.55}
   .cal .dn{font-size:15px;font-weight:600;height:24px;min-width:24px;padding:0 5px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;flex:none;align-self:flex-start} .cal .dn.now{background:var(--lit);color:var(--lit-ink)}
   .cal .ev{display:block;height:21px;line-height:21px;font-size:14px;border-radius:5px;padding:0 5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:none;min-width:0;width:100%}
@@ -338,6 +382,7 @@
   .cal .tg{display:grid;grid-template-columns:48px repeat(var(--n),minmax(0,1fr));gap:4px;flex:1;min-height:0;position:relative}
   .cal .tg .hr{position:relative} .cal .tg .hr span{position:absolute;right:4px;transform:translateY(-50%);font-size:13px;color:var(--dim);white-space:nowrap}
   .cal .tg .col{position:relative;background:repeating-linear-gradient(var(--line) 0 1px,transparent 1px calc(100%/var(--h)));--line:#2c363f;background-color:var(--tile);border-radius:8px;overflow:hidden;min-width:0}
+  .cal .tg .col.today{background-color:#4a4024;--line:#6a5c36;box-shadow:inset 0 0 0 3px var(--lit)} .cal .ad.today{background:#4a4024;border-radius:8px;padding:3px}
   .cal .tb{position:absolute;border-radius:6px;padding:2px 6px;font-size:14px;line-height:17px;min-height:22px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-start;background:var(--c);color:var(--i);border:1px solid var(--tile)} .cal .one .tb{font-size:17px;line-height:21px;min-height:26px}
   .cal .tb em{font-style:normal;font-weight:400} .cal .tb b{font-weight:600;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .cal .nl{position:absolute;left:0;right:0;height:2px;background:#ff5f4a;z-index:1;pointer-events:none}
@@ -384,6 +429,8 @@
       this._msg = "";
       this._sure = null;
       this._target = {};
+      this._modes = {};
+      this._side = {};
       this._room = null;
       this._page = {};
       this._w = 900;
@@ -855,10 +902,12 @@
         const rows = days.length / 7;
         const cell = (H - 28 - 60 - 20 - 20 - (note ? 30 : 0) - 4 * (rows - 1)) / rows;
         const fit = Math.max(1, Math.floor((cell - 32) / 23));
-        body = `<div class="dow">${days.slice(0, 7).map((d) => `<span>${fmt(d, { weekday: "short" })}</span>`).join("")}</div><div class="mon" data-key="mon">${days.map((d) => {
+        body = `<div class="dow"><span></span>${days.slice(0, 7).map((d) => `<span>${fmt(d, { weekday: "short" })}</span>`).join("")}</div><div class="mon" data-key="mon">${days.map((d, i) => {
           const ev = onDay(d);
+          const pick = (kind) => (this._cal.tap?.key === `${kind}${+d}` ? "pick" : "");
+          const week = i % 7 ? "" : `<button class="wb ${pick("week")}" data-act="calpick" data-d="week" data-v="${+d}" aria-label="Week of ${fmt(d, { month: "long", day: "numeric" })}, double-tap to open"><ha-icon data-leaf icon="mdi:chevron-right"></ha-icon><span>Week</span></button>`;
           const show = ev.length > fit ? ev.slice(0, fit - 1) : ev;
-          return `<button data-act="calday" data-v="${+d}" class="${d.getMonth() !== date.getMonth() ? "out" : ""}"><span class="dn ${+d === today ? "now" : ""}">${d.getDate()}</span>${show.map((e) =>
+          return `${week}<button data-act="calpick" data-d="day" data-v="${+d}" class="${d.getMonth() !== date.getMonth() ? "out" : ""} ${+d === today ? "today" : ""} ${pick("day")}"><span class="dn ${+d === today ? "now" : ""}">${d.getDate()}</span>${show.map((e) =>
             `<span class="ev ${long(e, d) ? "fill" : ""}" style="${paint(e)}">${long(e, d) || e.s < +d ? "" : `<em>${time(e.s)}</em> `}${esc(e.title)}</span>`).join("")}${show.length < ev.length ? `<span class="more">+${ev.length - show.length} more</span>` : ""}</button>`;
         }).join("")}</div>`;
       } else {
@@ -900,10 +949,10 @@
         const nowH = (Date.now() - today) / 36e5;
         body = `<div class="wk ${one ? "one" : ""}" style="--n:${days.length}" data-key="wk"><span></span>${one ? "" : cols.map((c) => `<button class="wd ${+c.d === today ? "now" : ""}" data-act="calday" data-v="${+c.d}">${fmt(c.d, { weekday: "short" })} ${c.d.getDate()}</button>`).join("") + "<span></span>"}${cols.map((c) => {
           const show = c.all.length > cap ? c.all.slice(0, cap - 1) : c.all;
-          return `<div class="ad">${show.map((e) => `<button class="ev fill" data-act="calev" data-v="${idx(e)}" style="${paint(e)}">${esc(e.title)}</button>`).join("")}${show.length < c.all.length ? `<span class="more">+${c.all.length - show.length} more</span>` : ""}</div>`;
+          return `<div class="ad ${!one && +c.d === today ? "today" : ""}">${show.map((e) => `<button class="ev fill" data-act="calev" data-v="${idx(e)}" style="${paint(e)}">${esc(e.title)}</button>`).join("")}${show.length < c.all.length ? `<span class="more">+${c.all.length - show.length} more</span>` : ""}</div>`;
         }).join("")}</div>
         <div class="tg ${one ? "one" : ""}" data-key="tg" style="--n:${days.length};--h:${span}"><div class="hr">${Array.from({ length: span - 1 }, (_, i) => h0 + i + 1).filter((h) => (H < 760 || span > 16 ? h % 2 === 0 : true)).map((h) => `<span style="top:${pos(h)}">${h % 12 || 12} ${h < 12 ? "AM" : "PM"}</span>`).join("")}</div>${cols.map((c) =>
-          `<div class="col">${c.timed.map((x) => `<button class="tb" data-act="calev" data-v="${idx(x.e)}" style="${paint(x.e)};top:${pos(x.a)};height:${(((x.b - x.a) / span) * 100).toFixed(2)}%;left:${((x.lane / x.of) * 100).toFixed(2)}%;width:${(100 / x.of).toFixed(2)}%">${((x.b - x.a) / span) * (H - 210) < (one ? 48 : 40) ? `<b>${one ? `<em>${time(x.e.s)}</em> ` : ""}${esc(x.e.title)}</b>` : `<b>${esc(x.e.title)}</b><span>${time(x.e.s)}${one && x.e.loc ? `, ${esc(x.e.loc)}` : ""}</span>`}</button>`).join("")}${+c.d === today && nowH >= h0 && nowH <= h1 ? `<div class="nl" style="top:${pos(nowH)}"></div>` : ""}</div>`).join("")}</div>`;
+          `<div class="col ${!one && +c.d === today ? "today" : ""}">${c.timed.map((x) => `<button class="tb" data-act="calev" data-v="${idx(x.e)}" style="${paint(x.e)};top:${pos(x.a)};height:${(((x.b - x.a) / span) * 100).toFixed(2)}%;left:${((x.lane / x.of) * 100).toFixed(2)}%;width:${(100 / x.of).toFixed(2)}%">${((x.b - x.a) / span) * (H - 210) < (one ? 48 : 40) ? `<b>${one ? `<em>${time(x.e.s)}</em> ` : ""}${esc(x.e.title)}</b>` : `<b>${esc(x.e.title)}</b><span>${time(x.e.s)}${one && x.e.loc ? `, ${esc(x.e.loc)}` : ""}</span>`}</button>`).join("")}${+c.d === today && nowH >= h0 && nowH <= h1 ? `<div class="nl" style="top:${pos(nowH)}"></div>` : ""}</div>`).join("")}</div>`;
       }
 
       let box = "";
@@ -1085,7 +1134,9 @@
         toggle: () => this._call("homeassistant", "toggle", { entity_id: v }).catch(() => {}),
         lock: () => this._lock(v),
         cover: () => this._cover(v),
-        temp: () => this._temp(v, Number(b.dataset.d)),
+        temp: () => this._temp(v, Number(b.dataset.d), b.dataset.side),
+        hvac: () => this._setMode(v, b.dataset.d),
+        side: () => (this._side[v] = b.dataset.d),
         hum: () => this._humidity(v, Number(b.dataset.d)),
         humpower: () => this._call("humidifier", this._s(v)?.state === "on" ? "turn_off" : "turn_on", { entity_id: v }).catch(() => {}),
         more: () => this._more(v),
@@ -1097,6 +1148,14 @@
         calnav: () => this._calMove(Number(v)),
         calnow: () => (this._cal.date = addDays(new Date(), 0)),
         calday: () => Object.assign(this._cal, { view: "day", date: new Date(Number(v)) }),
+        // In the month view, the first tap marks a day or week and a second one opens it.
+        calpick: () => {
+          const now = Date.now();
+          const last = this._cal.tap;
+          const key = `${b.dataset.d}${v}`;
+          this._cal.tap = { key, at: now };
+          if (last?.key === key && now - last.at < 600) Object.assign(this._cal, { view: b.dataset.d, date: new Date(Number(v)), tap: null });
+        },
         calpage: () => (this._cal.page += Number(v)),
         caltog: () => {
           this._calHidden.has(v) ? this._calHidden.delete(v) : this._calHidden.add(v);
@@ -1163,12 +1222,52 @@
       const svc = st === "opening" || st === "closing" ? "stop_cover" : st === "closed" ? "open_cover" : "close_cover";
       this._call("cover", svc, { entity_id: id }).catch(() => {});
     }
-    _temp(id, d) {
-      const a = this._s(id).attributes;
-      const cur = this._target[id]?.v ?? a.temperature;
-      if (cur == null) return this._more(id);
-      const v = Math.min(a.max_temp, Math.max(a.min_temp, cur + d));
-      this._setTarget(id, v, () => this._call("climate", "set_temperature", { entity_id: id, temperature: v }));
+    /* The target: one temperature, or a low and a high when heating and cooling are both on. */
+    _goal(id) {
+      const p = this._target[id]?.v;
+      if (p != null) return typeof p === "object" ? p : { v: p };
+      const a = this._s(id)?.attributes || {};
+      if (a.temperature != null) return { v: a.temperature };
+      return a.target_temp_low != null && a.target_temp_high != null ? { lo: a.target_temp_low, hi: a.target_temp_high } : {};
+    }
+    /* side is "lo" or "hi" to move one end of the range. Without it both ends move together. */
+    _temp(id, d, side) {
+      const { min_temp: min = 45, max_temp: max = 95 } = this._s(id).attributes;
+      const g = this._goal(id);
+      if (g.v != null) {
+        const v = Math.min(max, Math.max(min, g.v + d));
+        return this._setTarget(id, v, () => this._call("climate", "set_temperature", { entity_id: id, temperature: v }));
+      }
+      if (g.lo == null) return this._more(id);
+      const n = { lo: g.lo + (side === "hi" ? 0 : d), hi: g.hi + (side === "lo" ? 0 : d) };
+      if (n.lo < min || n.hi > max || n.lo >= n.hi) return;
+      this._setTarget(id, n, () => this._call("climate", "set_temperature", { entity_id: id, target_temp_low: n.lo, target_temp_high: n.hi }));
+    }
+    _hvacMode(id) {
+      const p = this._modes[id];
+      return p && p.until > Date.now() ? p.v : this._s(id)?.state;
+    }
+    _setMode(id, v) {
+      if (this._hvacMode(id) === v) return;
+      if (v === "off" && !this._confirm(`off-${id}`)) return;
+      // A target for the old mode must not arrive after the change.
+      clearTimeout(this._target[id]?.t);
+      delete this._target[id];
+      // Show the choice at once. Cloud thermostats can take a while to confirm it.
+      const p = (this._modes[id] = { v, until: Date.now() + 15000 });
+      this._call("climate", "set_hvac_mode", { entity_id: id, hvac_mode: v }).catch(() => {
+        if (this._modes[id] === p) delete this._modes[id];
+        this._draw();
+      });
+    }
+    /* "hot" or "cold" while the equipment is really running, otherwise "". */
+    _running(id) {
+      const s = this._s(id);
+      const { hvac_action: act, current_temperature: now, temperature: set } = s?.attributes || {};
+      if (act) return { heating: "hot", preheating: "hot", cooling: "cold" }[act] || "";
+      // Some devices don't report what they are doing, so compare the temperatures.
+      if (now == null || set == null) return "";
+      return s.state === "heat" && now < set ? "hot" : s.state === "cool" && now > set ? "cold" : "";
     }
     _humidity(id, d) {
       const it = (this._c.climate?.humidifiers || []).find((x) => x.entity === id) || {};
@@ -1395,24 +1494,71 @@
         <ha-icon data-leaf icon="${st === "closed" ? "mdi:garage" : "mdi:garage-open"}"></ha-icon><div><b>${esc(this._name(it))}</b><span class="sub">${text}</span></div></button>`;
     }
 
-    _thermo(big, id = this._c.climate?.entity) {
+    _thermoAct(id) {
+      const s = this._s(id);
+      const run = this._running(id);
+      if (run) return run === "hot" ? ["Heating", "mdi:fire"] : ["Cooling", "mdi:fan"];
+      return { fan: ["Fan running", "mdi:fan"], drying: ["Drying", "mdi:water-percent"], idle: ["Idle", "mdi:thermostat"], off: ["Off", "mdi:thermostat"] }[s.attributes.hvac_action] || [s.state === "off" ? "Off" : "Idle", "mdi:thermostat"];
+    }
+    _thermo(id = this._c.climate?.entity) {
       const s = this._s(id);
       if (!s) return "";
       const a = s.attributes;
-      const set = this._target[id]?.v ?? a.temperature;
-      const act = { heating: "Heating", cooling: "Cooling", fan: "Fan running", idle: "Idle", off: "Off", drying: "Drying" }[a.hvac_action] || "";
-      const actIcon = { heating: "mdi:fire", cooling: "mdi:snowflake", fan: "mdi:fan", drying: "mdi:water-percent" }[a.hvac_action] || "mdi:thermostat";
-      const goal = set != null ? `${big ? "Set to" : "Set"} ${set}\u00b0` : a.target_temp_low != null ? `${a.target_temp_low}\u00b0 to ${a.target_temp_high}\u00b0` : "Off";
-      const dis = set == null ? "disabled" : "";
-      return `<div class="tile thermo ${big ? "big" : ""}" data-key="thermo-${id}"><button class="pm" data-act="temp" data-v="${id}" data-d="-1" aria-label="Cooler" ${dis}>\u2212</button>
-        <button class="t" style="text-align:center" data-act="more" data-v="${id}"><strong>${a.current_temperature != null ? Math.round(a.current_temperature) : "\u2013"}\u00b0</strong><span class="sub"><ha-icon data-leaf icon="${actIcon}"></ha-icon>${goal}${big && act ? `. ${act}` : ""}</span></button>
-        <button class="pm" data-act="temp" data-v="${id}" data-d="1" aria-label="Warmer" ${dis}>+</button></div>`;
+      const g = this._goal(id);
+      const run = this._running(id);
+      const [act, icon] = this._thermoAct(id);
+      const goal = g.v != null ? `Set ${deg(g.v)}` : g.lo != null ? `${deg(g.lo).slice(0, -1)}\u2013${deg(g.hi)}` : DEAD.includes(s.state) ? "Offline" : "Off";
+      const dis = g.v == null && g.lo == null ? "disabled" : "";
+      return `<div class="tile thermo ${run}" data-key="thermo-${id}">${FX[run] || ""}<button class="pm" data-key="dn" data-act="temp" data-v="${id}" data-d="-1" aria-label="Cooler" ${dis}>\u2212</button>
+        <button class="t" data-key="t" style="text-align:center" data-act="more" data-v="${id}" aria-label="Thermostat, ${act}"><strong>${a.current_temperature != null ? Math.round(a.current_temperature) : "\u2013"}\u00b0</strong><span class="sub"><ha-icon data-leaf icon="${icon}"></ha-icon>${goal}</span></button>
+        <button class="pm" data-key="up" data-act="temp" data-v="${id}" data-d="1" aria-label="Warmer" ${dis}>+</button></div>`;
+    }
+    /* The large thermostat on the Climate tab, laid out like Home Assistant's own. */
+    _hvac(w, h) {
+      const id = this._c.climate?.entity;
+      const s = this._s(id);
+      if (!s) return "";
+      const a = s.attributes;
+      const dead = DEAD.includes(s.state);
+      const mode = this._hvacMode(id);
+      const run = dead ? "" : this._running(id);
+      const [act, icon] = this._thermoAct(id);
+      const g = this._goal(id);
+      const both = g.lo != null;
+      const side = this._side[id] || "lo";
+      const all = a.hvac_modes || [];
+      const modes = Object.keys(HVAC).filter((m) => all.includes(m));
+      const n = modes.length > 5 ? Math.ceil(modes.length / 2) : modes.length;
+      const rows = n ? Math.ceil(modes.length / n) : 0;
+      const d = Math.floor(Math.max(120, Math.min(w - 32, h - 28 - 44 - rows * 72 - 16, 520)));
+      const { min_temp: min = 45, max_temp: max = 95 } = a;
+      const at = (v) => Math.min(1, Math.max(0, (v - min) / (max - min))) * 270;
+      const arc = (cls, x, y) => `<circle class="${cls}" cx="100" cy="100" r="92" pathLength="360" transform="rotate(135 100 100)" stroke-dasharray="${Math.max(0.01, y - x).toFixed(1)} 360" stroke-dashoffset="${(-x).toFixed(1)}"></circle>`;
+      const fill = both ? arc("ah", 0, at(g.lo)) + arc("ac", at(g.hi), 270)
+        : g.v == null || mode === "off" ? "" : mode === "cool" ? arc("ac", at(g.v), 270) : arc("ah", 0, at(g.v));
+      const now = a.current_temperature;
+      const rad = now != null ? ((135 + at(now)) * Math.PI) / 180 : 0;
+      const dot = now != null ? `<circle class="dot" cx="${(100 + 92 * Math.cos(rad)).toFixed(1)}" cy="${(100 + 92 * Math.sin(rad)).toFixed(1)}" r="5"></circle>` : "";
+      const nowText = now != null ? `Now ${deg(now)}` : "";
+      const mid = dead ? "<strong>\u2013</strong><span>Offline</span>"
+        : both ? `<div class="two ${g.lo % 1 || g.hi % 1 ? "half" : ""}">${[["lo", "Heat to"], ["hi", "Cool to"]].map(([k, x]) => `<button data-act="side" data-v="${id}" data-d="${k}" class="${k === side ? "sel" : ""}" aria-pressed="${k === side}">${x}<strong>${deg(g[k])}</strong></button>`).join("")}</div><span>${nowText}</span>`
+        : g.v != null && mode !== "off" ? `<span>${{ heat: "Heat to", cool: "Cool to" }[mode] || "Set to"}</span><strong>${deg(g.v)}</strong><span>${nowText}</span>`
+        : `<span>Now</span><strong>${now != null ? deg(now) : "\u2013"}</strong><span>${mode === "off" ? "Off" : ""}</span>`;
+      const dis = dead || mode === "off" || (g.v == null && !both) ? "disabled" : "";
+      const pm = (x, label, sign) => `<button class="pm" data-act="temp" data-v="${id}" data-d="${x}" data-side="${both ? side : ""}" aria-label="${label}" ${dis}>${sign}</button>`;
+      return `<section class="hvac ${run}" data-key="hvac" style="--d:${d}px">${FX[run] || ""}<button class="hd" data-key="hd" data-act="more" data-v="${id}"><b>${esc(this._c.climate.name || "Thermostat")}</b><span class="sub">${dead ? "Offline" : act}${a.current_humidity != null ? `, humidity ${Math.round(a.current_humidity)}%` : ""}</span></button>
+        <div class="dial" data-key="dial"><svg viewBox="0 0 200 200" aria-hidden="true">${arc("bg", 0, 270)}${fill}${dot}</svg><div class="mid">${mid}</div><div class="pms">${pm(-1, "Cooler", "\u2212")}${pm(1, "Warmer", "+")}</div></div>
+        <div class="modes" data-key="modes" role="group" aria-label="Mode" style="--n:${n}">${modes.map((m) => {
+          const sure = this._sure?.key === `${m}-${id}`;
+          const name = m === "heat_cool" && all.includes("auto") ? "Heat/Cool" : HVAC[m][0];
+          return `<button data-key="${m}" data-act="hvac" data-v="${id}" data-d="${m}" class="${m} ${sure ? "sure" : m === mode ? "sel" : ""}" aria-pressed="${m === mode}" ${dead ? "disabled" : ""}><ha-icon data-leaf icon="${HVAC[m][1]}"></ha-icon><span>${sure ? "Tap again" : name}</span></button>`;
+        }).join("")}</div></section>`;
     }
 
     _t_home() {
       const c = this._c;
       const sec = (c.security || []).filter((d) => d.chip !== false);
-      const main = [...(c.locks || []).map((l) => this._lockTile(l)), ...(c.covers || []).map((l) => this._coverTile(l)), this._thermo(false)].filter(Boolean);
+      const main = [...(c.locks || []).map((l) => this._lockTile(l)), ...(c.covers || []).map((l) => this._coverTile(l)), this._thermo()].filter(Boolean);
       const chips = sec.map((d) => {
         const st = this._s(d.entity)?.state;
         const dead = !st || DEAD.includes(st);
@@ -1530,7 +1676,7 @@
       if (["light", "fan", "switch", "humidifier", "input_boolean"].includes(dom)) return this._light(it);
       if (dom === "lock") return this._lockTile(it);
       if (dom === "cover") return this._coverTile(it);
-      if (dom === "climate" && this._s(id)) return this._thermo(false, id);
+      if (dom === "climate" && this._s(id)) return this._thermo(id);
       if (dom === "binary_sensor" || dom === "event") return this._sensorTile(it);
       const s = this._s(id);
       const dead = !s || DEAD.includes(s.state);
@@ -1572,16 +1718,46 @@
 
     _t_climate() {
       const c = this._c.climate || {};
-      const thermo = this._thermo(true);
+      const full = [this._w, this._ht];
+      const has = !!this._s(c.entity);
+      const tall = full[1] > full[0] * 1.15;
+      const hw = !has ? 0 : tall ? full[0] : Math.round(Math.min(full[0] * 0.44, 640));
+      const hh = !has ? 0 : tall ? Math.round(Math.min(full[1] * 0.46, 560)) : full[1];
+      const hero = this._hvac(hw, hh);
+      // The rest is laid out in the space beside or below the thermostat.
+      if (has) {
+        if (tall) this._ht = full[1] - hh - GAP;
+        else this._w = full[0] - hw - GAP;
+      }
+      const rest = this._climateRest(c);
+      [this._w, this._ht] = full;
+      return has ? `<div class="cwrap ${tall ? "tall" : ""}" data-key="cwrap" style="height:${full[1]}px;--hw:${hw}px;--hh:${hh}px">${hero}<div class="cside" data-key="cside">${rest}</div></div>` : rest;
+    }
+    _climateRest(c) {
       const hums = (c.humidifiers || []).map((h) => this._humTile(h));
-      const topH = hums.length ? Math.max(140, hums.length * 64 + (hums.length - 1) * GAP) : 128;
-      const top = !hums.length ? thermo
-        : thermo ? `<div class="ctop ${this._w < 850 ? "narrow" : ""}" style="height:${topH}px">${thermo}<div class="hums">${hums.join("")}</div></div>`
-        : `<div class="hums" style="height:${topH}px">${hums.join("")}</div>`;
-      return top + this._sections("climate", [
-        { title: "Rooms", tiles: (c.rooms || []).map((r) => this._item(r)) },
-        { title: "Fans", tiles: (c.fans || []).map((f) => this._light(f)) },
-      ], this._ht - (top ? topH + GAP : 0));
+      const humH = hums.length ? hums.length * 64 + (hums.length - 1) * GAP : 0;
+      let left = this._ht - (humH ? humH + GAP : 0);
+      const fans = (c.fans || []).map((f) => this._light(f));
+      let rooms = (c.rooms || []).filter((r) => r.entity.startsWith("sensor."));
+      const others = (c.rooms || []).filter((r) => !rooms.includes(r)).map((r) => this._item(r));
+      // Room temperatures are small readouts, so the controls get the space.
+      const cols = Math.max(1, Math.floor((this._w + 8) / 158));
+      const rows = Math.ceil(rooms.length / cols);
+      const [ch, cg] = this._ht < 560 ? [36, 6] : [44, 8];
+      const chipH = 34 + rows * ch + (rows - 1) * cg;
+      const small = rows && chipH < left * 0.6;
+      const chips = small ? `<h2>Rooms</h2><div class="tcs" data-key="tcs" style="grid-template-columns:repeat(${cols},minmax(0,1fr));grid-auto-rows:${ch}px;gap:${cg}px">${rooms.map((r) => {
+        const s = this._s(r.entity);
+        const v = Number.parseFloat(s?.state);
+        const deg1 = s?.attributes.device_class === "temperature" || /^\u00b0/.test(s?.attributes.unit_of_measurement || "");
+        return `<button class="tc" data-key="${r.entity}" data-act="more" data-v="${r.entity}"><span>${esc(this._name(r))}</span><b>${Number.isFinite(v) ? `${Math.round(v)}${deg1 ? "\u00b0" : esc(s.attributes.unit_of_measurement || "")}` : "\u2013"}</b></button>`;
+      }).join("")}</div>` : "";
+      if (small) left -= chipH + GAP;
+      return (hums.length ? `<div class="hums ${this._w < 420 ? "narrow" : ""}" style="height:${humH}px">${hums.join("")}</div>` : "") + chips +
+        this._sections("climate", [
+          { title: "Rooms", tiles: small ? others : (c.rooms || []).map((r) => this._item(r)) },
+          { title: "Fans", tiles: fans },
+        ], left);
     }
     /* Humidifier or dehumidifier: power, current humidity, target. */
     _humTile(it) {
