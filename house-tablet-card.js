@@ -561,7 +561,6 @@
       clearInterval(this._timer);
       this._pin = "";
       this._menus = false;
-      this._pinOk = 0;
       this._setFull(false);
       this._closeRing();
       this._closePage();
@@ -1684,13 +1683,10 @@
       // A toggle in Home Assistant can switch the PIN on and off. If the toggle is missing, the PIN stays on.
       return typeof r === "string" && r.includes(".") ? this._s(r)?.state !== "off" : ![false, "false", "off", "no"].includes(r);
     }
-    /* Run a thermostat change, asking for the PIN first. It is asked again after a minute without changes. */
+    /* Run a thermostat change, asking for the PIN first. One entry is good for five minutes. */
     _guard(fn) {
       if (!this._pinNeeded()) return fn();
-      if (Date.now() < (this._pinOk || 0)) {
-        this._pinOk = Date.now() + 60000;
-        return fn();
-      }
+      if (Date.now() < (this._pinOk || 0)) return fn();
       this._pinAsk = { val: "", fn, msg: "", busy: false };
     }
     _pinDigit(d) {
@@ -1740,7 +1736,7 @@
       p.val = "";
       if (ok) {
         this._pinBad = 0;
-        this._pinOk = Date.now() + 60000;
+        this._pinOk = Date.now() + 300000;
         this._pinAsk = null;
         p.fn();
       } else if (broken) p.msg = broken;

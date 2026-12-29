@@ -135,7 +135,7 @@ Set `name` under `climate` to change the heading from "Thermostat". Room sensors
 
 #### Thermostat PIN
 
-You can ask for a PIN before anyone changes a thermostat from this card. It covers the temperature, the mode, and the details window, for every thermostat on the card. After the right PIN, changes are allowed until a minute passes without one. Five wrong PINs in a row block it for a minute.
+You can ask for a PIN before anyone changes a thermostat from this card. It covers the temperature, the mode, and the details window, for every thermostat on the card. The right PIN is good for five minutes, however many changes are made, and then it is asked again. Five wrong PINs in a row block it for a minute.
 
 1. Put `climate_pin: "your PIN"` in `secrets.yaml`, digits only, keeping the quotes.
 2. Add this to `configuration.yaml` and restart. The label after `script` lets it sit beside your existing `script:` line.
