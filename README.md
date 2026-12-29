@@ -121,6 +121,23 @@ To turn it off, add `weather_background: false` next to `weather`.
 
 Tap the weather in the top corner for a full-screen forecast with current conditions, the next hours and the coming days. **Back** returns to the tab you were on. The alarm panel is hidden while the forecast is open, and comes back by itself if the alarm starts arming, needs a PIN or goes off, or if someone rings the doorbell. It shows whatever hourly and daily forecasts your `weather` entity provides.
 
+### Calendar
+
+Tap the calendar icon next to the date for a full-screen calendar with month, week and day views. It appears when Home Assistant has any calendars. Tap a day in the month or week view to open it, and tap an event for its details.
+
+Tick the calendars to show on the left. The choice is saved in your Home Assistant user profile, so it is the same on every device signed in as that user. An event that is on more than one calendar is shown once.
+
+Each calendar uses the color saved in Home Assistant. The Google Calendar integration copies the color from Google when a calendar is first added, so calendars added before Home Assistant supported this have none. Set a color in the calendar entity's settings, or here:
+
+```yaml
+        calendar:            # optional; use "calendar: false" to hide the icon
+          first_day: sunday
+          colors:
+            calendar.family: "#0b8043"
+```
+
+Hidden calendar entities are left out. The calendar is for viewing only.
+
 ### Security tab
 
 Add `security_tab` to show a tab with active alerts, sensor status, battery levels and cameras. The tab button shows how many alerts need attention.

@@ -2,7 +2,7 @@
  * Everything shown is set in the dashboard YAML; you should not need to edit this file.
  * The PIN is never stored or checked here. It is sent to Home Assistant, which checks it. */
 (() => {
-  const VERSION = "2026.12.6";
+  const VERSION = "2026.12.7";
 
   const esc = (v) =>
     String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -97,6 +97,16 @@
   };
   const EVENT_KINDS = { smoke: "smoke", co: "carbon_monoxide", glass_break: "glass", tamper: "tamper" };
   const GAP = 12;
+  const CAL_KEY = "house_tablet_card_calendars";
+  // For calendars that have no color of their own.
+  const PALETTE = ["#4285f4", "#ef6c00", "#0b8043", "#8e24aa", "#d81b60", "#00897b", "#f6bf26", "#7986cb", "#d50000", "#7cb342", "#039be5", "#a1887f", "#c0ca33", "#9e69af"];
+  const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  const inkOn = (c) => {
+    const m = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})/i.exec(c.length === 4 ? c.replace(/[\da-f]/gi, "$&$&") : c);
+    if (!m) return "#fff";
+    const [r, g, b] = m.slice(1).map((x) => parseInt(x, 16));
+    return r * 0.299 + g * 0.587 + b * 0.114 > 150 ? "#12181d" : "#fff";
+  };
 
   /* ---------- weather background ----------
    * Only transforms and opacity are animated, so a wall tablet can run it all day. */
@@ -296,6 +306,45 @@
   .wx .rng{flex:1;min-height:24px;width:10px;border-radius:5px;background:rgba(255,255,255,.13);position:relative}
   .wx .rng i{position:absolute;left:0;right:0;border-radius:5px;background:linear-gradient(#ffb95e,#7fbcff);min-height:10px}
   .wx .msg{flex:1;display:flex;align-items:center;justify-content:center;font-size:22px}
+  .top .calb{width:56px;height:56px;border-radius:14px;background:var(--tile);display:flex;align-items:center;justify-content:center;margin-left:-10px;flex:none}
+  .skyon .top .calb{background:rgba(20,26,32,.6)}
+  .cal{display:grid;grid-template-columns:clamp(210px,22%,290px) minmax(0,1fr);min-width:0;min-height:0;background:var(--bg);position:relative}
+  .cal .side{background:#171d23;padding:14px 12px;display:flex;flex-direction:column;gap:4px;min-height:0;min-width:0}
+  .cal .bk{margin-bottom:6px;height:60px;border-radius:var(--r);background:var(--ink);color:#12181d;font-size:20px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;flex:none}
+  .cal .side .cl{height:38px;border-radius:10px;display:flex;align-items:center;gap:10px;padding:0 8px;font-size:16px;flex:none;min-width:0}
+  .cal .side .cl span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .cal .side .cl.no span{color:var(--dim)}
+  .cal .side .cl i{width:24px;height:24px;border-radius:7px;border:2px solid var(--c);flex:none;display:flex;align-items:center;justify-content:center}
+  .cal .side .cl:not(.no) i{background:var(--c)} .cal .side .cl i ha-icon{--mdc-icon-size:18px}
+  .cal .side .sp{flex:1} .cal .two{display:grid;grid-template-columns:1fr 1fr;gap:8px;flex:none;margin-top:4px}
+  .cal .two button,.cal .pg button{height:44px;border-radius:12px;background:var(--tile2);font-size:16px;font-weight:600;text-align:center}
+  .cal .pg{display:grid;grid-template-columns:52px 1fr 52px;align-items:center;text-align:center;font-size:15px;flex:none} .cal .pg button{display:flex;align-items:center;justify-content:center}
+  .cal .cm{display:flex;flex-direction:column;padding:14px 16px;gap:10px;min-width:0;min-height:0}
+  .cal .ch{display:flex;align-items:center;gap:10px;height:60px;flex:none} .cal .ch b{font-size:26px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cal .ch.slim{flex-wrap:wrap;height:100px;gap:6px 8px;align-content:space-between} .cal .ch.slim b{flex:1 0 100%} .cal .ch.slim .seg{margin-left:auto}
+  .cal .ch button{height:52px;border-radius:14px;background:var(--tile);font-size:17px;font-weight:600;padding:0 14px;display:flex;align-items:center;justify-content:center;flex:none}
+  .cal .seg{display:flex;background:var(--tile);border-radius:14px;flex:none} .cal .seg button{background:none;color:var(--dim)} .cal .seg button.sel{background:var(--ink);color:#12181d}
+  .cal .err{font-size:15px;color:var(--bad);flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cal .dow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;height:20px;flex:none;font-size:15px;color:var(--dim);text-align:center}
+  .cal .mon{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:4px;flex:1;min-height:0}
+  .cal .mon>button{background:var(--tile);border-radius:10px;padding:3px 4px;display:flex;flex-direction:column;gap:2px;min-width:0;min-height:0;overflow:hidden;justify-content:flex-start}
+  .cal .mon>.out{background:#151a1f} .cal .mon>.out>*{opacity:.55}
+  .cal .dn{font-size:15px;font-weight:600;height:24px;min-width:24px;padding:0 5px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;flex:none;align-self:flex-start} .cal .dn.now{background:var(--lit);color:var(--lit-ink)}
+  .cal .ev{display:block;height:21px;line-height:21px;font-size:14px;border-radius:5px;padding:0 5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:none;min-width:0;width:100%}
+  .cal .ev.fill{background:var(--c);color:var(--i)} .cal .ev:not(.fill)::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--c);margin-right:5px}
+  .cal .ev em{font-style:normal;opacity:.75} .cal .more{font-size:13px;line-height:18px;color:var(--dim);padding-left:5px;flex:none}
+  .cal .wk{display:grid;grid-template-columns:48px repeat(var(--n),minmax(0,1fr));gap:4px;flex:none}
+  .cal .wk .wd{height:46px;border-radius:10px;background:var(--tile);text-align:center;font-size:16px;font-weight:600} .cal .wk .wd.now{background:var(--lit);color:var(--lit-ink)}
+  .cal .ad{display:flex;flex-direction:column;gap:2px;min-width:0} .cal .ad button.ev{height:28px;line-height:28px} .cal .one .ad{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+  .cal .tg{display:grid;grid-template-columns:48px repeat(var(--n),minmax(0,1fr));gap:4px;flex:1;min-height:0;position:relative}
+  .cal .tg .hr{position:relative} .cal .tg .hr span{position:absolute;right:4px;transform:translateY(-50%);font-size:13px;color:var(--dim);white-space:nowrap}
+  .cal .tg .col{position:relative;background:repeating-linear-gradient(var(--line) 0 1px,transparent 1px calc(100%/var(--h)));--line:#2c363f;background-color:var(--tile);border-radius:8px;overflow:hidden;min-width:0}
+  .cal .tb{position:absolute;border-radius:6px;padding:2px 6px;font-size:14px;line-height:17px;min-height:22px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-start;background:var(--c);color:var(--i);border:1px solid var(--tile)} .cal .one .tb{font-size:17px;line-height:21px;min-height:26px}
+  .cal .tb em{font-style:normal;font-weight:400} .cal .tb b{font-weight:600;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cal .nl{position:absolute;left:0;right:0;height:2px;background:#ff5f4a;z-index:1;pointer-events:none}
+  .cal .dim{position:absolute;inset:0;background:rgba(0,0,0,.6);z-index:2;display:flex;align-items:center;justify-content:center;padding:24px}
+  .cal .det{background:var(--tile2);border-radius:var(--r);padding:24px;width:min(560px,100%);display:flex;flex-direction:column;gap:12px;font-size:18px;overflow-wrap:anywhere} .cal .det h3{font-size:26px;line-height:1.2}
+  .cal .det p{display:-webkit-box;-webkit-line-clamp:7;-webkit-box-orient:vertical;overflow:hidden} .cal .det .in{display:flex;gap:10px;align-items:center} .cal .det .in i{width:16px;height:16px;border-radius:5px;background:var(--c);flex:none}
+  .cal .det>button{height:60px;border-radius:14px;background:var(--ink);color:#12181d;font-weight:700;text-align:center;margin-top:6px}
   .ring{position:absolute;inset:0;z-index:2;background:var(--bg);display:flex;flex-direction:column;gap:12px;padding:16px 24px}
   .ring .rh{display:flex;align-items:center;gap:14px;flex:none} .ring .rh>ha-icon{--mdc-icon-size:40px;color:var(--lit)} .ring .rh b{font-size:28px;line-height:1.1;display:block}
   .ring .vid{flex:1;min-height:0;position:relative;border-radius:var(--r);overflow:hidden;background:#000}
@@ -393,7 +442,7 @@
       this._menus = false;
       this._setFull(false);
       this._closeRing();
-      this._closeWx();
+      this._closePage();
     }
 
     /* fullscreen: true hides Home Assistant's sidebar and top bar while this card is showing.
@@ -437,8 +486,8 @@
     _tick() {
       const now = Date.now();
       if (this._pin && now - this._lastTouch > 20000) this._pin = "";
-      if ((this._tab !== "home" || this._wx) && now - this._lastTouch > 120000) {
-        this._closeWx();
+      if ((this._tab !== "home" || this._wx || this._cal) && now - this._lastTouch > 120000) {
+        this._closePage();
         this._tab = "home";
         this._room = null;
         this._page = {};
@@ -512,7 +561,7 @@
           this._msg = "";
         }
         // The alarm panel comes back whenever it needs someone.
-        if (["arming", "pending", "triggered"].includes(st)) this._closeWx();
+        if (["arming", "pending", "triggered"].includes(st)) this._closePage();
         if (st === "arming") this._armingAt = Date.now();
         else this._needPin = false;
         // Never leave the keypad waiting on a cancel once the alarm is armed or going off.
@@ -579,9 +628,10 @@
             })
         );
     }
-    _closeWx() {
+    _closePage() {
       const wx = this._wx;
       this._wx = null;
+      this._cal = null;
       wx?.subs.forEach((p) => p.then((stop) => stop?.()).catch(() => {}));
     }
     /* Join separate day and night forecasts into one entry per day. */
@@ -637,6 +687,238 @@
         "</section>";
     }
 
+    /* ---------- calendar page ---------- */
+    _calList() {
+      const own = this._c.calendar?.colors || {};
+      return Object.keys(this._h.states)
+        .filter((id) => id.startsWith("calendar.") && !this._h.entities?.[id]?.hidden)
+        .map((id) => ({ id, name: this._s(id).attributes.friendly_name || id }))
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((c, i) => {
+          const set = [own[c.id], this._calColors?.[c.id]].find((x) => /^(#[\da-f]{3,8}|[a-z-]+)$/i.test(x || ""));
+          // Home Assistant also allows its theme color names, such as deep-purple.
+          return { ...c, real: !!set, color: !set ? PALETTE[i % PALETTE.length] : set[0] === "#" ? set : `var(--${set}-color,${PALETTE[i % PALETTE.length]})` };
+        });
+    }
+    _openCal() {
+      if (["pending", "triggered"].includes(this._s(this._c.alarm.entity)?.state)) return;
+      this._closePage();
+      const cal = (this._cal = { view: "month", date: addDays(new Date(), 0), page: 0, detail: null });
+      this._calEvents ||= new Map();
+      let local = [];
+      try {
+        local = JSON.parse(localStorage.getItem(CAL_KEY)) || [];
+      } catch (_) {}
+      this._calHidden ||= new Set(local);
+      this._calTouched = false;
+      // The choice is kept in the Home Assistant user's profile, so clearing the browser doesn't lose it.
+      this._h.callWS?.({ type: "frontend/get_user_data", key: CAL_KEY })
+        .then((r) => {
+          if (Array.isArray(r?.value?.hidden) && !this._calTouched) this._calHidden = new Set(r.value.hidden);
+        })
+        .catch(() => {})
+        .then(() => {
+          cal.ready = true;
+          if (this._cal === cal) this._draw();
+        });
+      // The Google integration saves each calendar's color here.
+      this._h.callWS?.({ type: "config/entity_registry/get_entries", entity_ids: this._calList().map((c) => c.id) })
+        .then((r) => {
+          this._calColors = Object.fromEntries(Object.entries(r || {}).map(([id, e]) => [id, e?.options?.calendar?.color]));
+          if (this._cal === cal) this._draw();
+        })
+        .catch(() => {});
+    }
+    _calSave() {
+      this._calTouched = true;
+      const hidden = [...this._calHidden];
+      try {
+        localStorage.setItem(CAL_KEY, JSON.stringify(hidden));
+      } catch (_) {}
+      this._h.callWS?.({ type: "frontend/set_user_data", key: CAL_KEY, value: { hidden } }).catch(() => {});
+    }
+    _calMove(n) {
+      const { view, date } = this._cal;
+      this._cal.date = view === "month" ? new Date(date.getFullYear(), date.getMonth() + n, 1) : addDays(date, view === "week" ? n * 7 : n);
+    }
+    _calDays() {
+      const { view, date } = this._cal;
+      if (view === "day") return [date];
+      const names = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+      const first = Math.max(0, names.indexOf(this._c.calendar?.first_day || this._h.locale?.first_weekday));
+      const from = view === "week" ? date : new Date(date.getFullYear(), date.getMonth(), 1);
+      const start = addDays(from, -((from.getDay() - first + 7) % 7));
+      if (view === "week") return Array.from({ length: 7 }, (_, i) => addDays(start, i));
+      const last = new Date(date.getFullYear(), date.getMonth() + 1, 0);
+      const weeks = Math.ceil((Math.round((last - start) / 864e5) + 1) / 7);
+      return Array.from({ length: weeks * 7 }, (_, i) => addDays(start, i));
+    }
+    /* Get events for the days on screen, one request per calendar, kept for five minutes. */
+    _calLoad(cals, from, to) {
+      const now = Date.now();
+      const out = { loading: false, failed: [], events: [] };
+      const same = new Map();
+      if (this._calEvents.size > 400) this._calEvents.clear();
+      for (const c of [...cals].sort((a, b) => b.real - a.real)) {
+        const key = `${c.id}|${+from}|${+to}`;
+        let hit = this._calEvents.get(key);
+        if (!hit || (!hit.busy && now - hit.at > (hit.err ? 60000 : 300000))) {
+          hit = { at: now, busy: true, err: false, list: hit?.list };
+          this._calEvents.set(key, hit);
+          const range = `?start=${encodeURIComponent(from.toISOString())}&end=${encodeURIComponent(to.toISOString())}`;
+          Promise.resolve(this._h.callApi("GET", `calendars/${c.id}${range}`))
+            .then((r) => (hit.list = (r || []).map((e) => this._calEvent(e)).filter(Boolean)))
+            .catch(() => (hit.err = true))
+            .then(() => {
+              hit.busy = false;
+              hit.at = Date.now();
+              if (this._cal) this._draw();
+            });
+        }
+        if (hit.busy && !hit.list) out.loading = true;
+        if (hit.err) out.failed.push(c.name);
+        // The same event on two calendars is shown once.
+        for (const e of hit.list || []) {
+          if (e.e <= +from || e.s >= +to) continue;
+          const k = `${e.title.trim().toLowerCase()}|${e.s}|${e.e}`;
+          const twin = same.get(k);
+          if (twin) twin.cals.some((x) => x.id === c.id) || twin.cals.push(c);
+          else {
+            const n = { ...e, cals: [c] };
+            same.set(k, n);
+            out.events.push(n);
+          }
+        }
+      }
+      out.events.sort((a, b) => b.all - a.all || a.s - b.s || b.e - a.e || a.title.localeCompare(b.title));
+      return out;
+    }
+    _calEvent(e) {
+      const read = (x) => {
+        const t = x?.dateTime || x?.date || x;
+        if (typeof t !== "string") return null;
+        const d = /^(\d{4})-(\d\d)-(\d\d)$/.exec(t); // a plain date means midnight here, not in UTC
+        return { all: !!d, t: d ? +new Date(+d[1], d[2] - 1, +d[3]) : Date.parse(t) };
+      };
+      const s = read(e.start);
+      const f = read(e.end) || s;
+      if (!s || Number.isNaN(s.t) || Number.isNaN(f.t)) return null;
+      const end = f.t > s.t ? f.t : s.all ? +addDays(new Date(s.t), 1) : s.t + 60000;
+      return { title: e.summary || "Busy", s: s.t, e: end, all: s.all, loc: e.location || "", text: String(e.description || "").replace(/<br\s*\/?>|<\/p>/gi, " ").replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").trim() };
+    }
+    _calPage() {
+      const { view, date, detail } = this._cal;
+      const W = this.clientWidth || 1000;
+      const slim = W < 960;
+      const H = (this.clientHeight || 700) - (slim ? 40 : 0);
+      const cals = this._calList();
+      const on = cals.filter((c) => !this._calHidden.has(c.id));
+      const days = this._calDays();
+      const end = addDays(days[days.length - 1], 1);
+      // Wait for the saved choice, so calendars that are turned off are not fetched first.
+      const data = this._cal.ready || !this._h.callWS ? this._calLoad(on, days[0], end) : { loading: true, failed: [], events: [] };
+      this._calShown = data.events;
+      const today = +addDays(new Date(), 0);
+      const fmt = (d, o) => d.toLocaleDateString("en-US", o);
+      const time = (t) => new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).replace(":00", "").replace(/\s?([AP])M/, (_, x) => `${x.toLowerCase()}m`);
+      const paint = (e) => `--c:${esc(e.cals[0].color)};--i:${inkOn(e.cals[0].color)}`;
+      const onDay = (d) => {
+        const a = +d;
+        const b = +addDays(d, 1);
+        return data.events.filter((e) => e.s < b && e.e > a);
+      };
+      const long = (e, d) => e.all || (e.s <= +d && e.e >= +addDays(d, 1)); // fills the whole day
+      const idx = (e) => data.events.indexOf(e);
+
+      const per = Math.max(3, Math.floor((H - 28 - 66 - 48 - 52 - 12) / 42));
+      const pages = Math.ceil(cals.length / per);
+      const page = (this._cal.page = Math.min(Math.max(0, this._cal.page), Math.max(0, pages - 1)));
+      const side = `<div class="side"><button class="bk" data-act="wxback"><ha-icon data-leaf icon="mdi:chevron-left"></ha-icon><span>Back</span></button>
+        ${cals.slice(page * per, page * per + per).map((c) => {
+          const off = this._calHidden.has(c.id);
+          return `<button class="cl ${off ? "no" : ""}" data-key="${c.id}" data-act="caltog" data-v="${c.id}" role="checkbox" aria-checked="${!off}" style="--c:${esc(c.color)}"><i style="color:${inkOn(c.color)}">${off ? "" : `<ha-icon data-leaf icon="mdi:check"></ha-icon>`}</i><span>${esc(c.name)}</span></button>`;
+        }).join("")}<div class="sp"></div>
+        ${pages > 1 ? `<div class="pg"><button data-act="calpage" data-v="-1" aria-label="Previous calendars" ${page ? "" : "disabled"}><ha-icon data-leaf icon="mdi:chevron-up"></ha-icon></button><span>${page + 1} of ${pages}</span><button data-act="calpage" data-v="1" aria-label="More calendars" ${page < pages - 1 ? "" : "disabled"}><ha-icon data-leaf icon="mdi:chevron-down"></ha-icon></button></div>` : ""}
+        <div class="two"><button data-act="calall" data-v="all">All</button><button data-act="calall" data-v="none">None</button></div></div>`;
+
+      const l = days[days.length - 1];
+      const title = view === "month" ? fmt(date, { month: "long", year: "numeric" })
+        : view === "day" ? fmt(date, { weekday: W < 1100 ? "short" : "long", month: W < 1100 ? "short" : "long", day: "numeric", year: "numeric" })
+        : `${fmt(days[0], { month: "short", day: "numeric" })} \u2013 ${fmt(l, { month: "short", day: "numeric", year: "numeric" })}`;
+      const head = `<div class="ch ${slim ? "slim" : ""}"><b>${title}</b><button data-act="calnav" data-v="-1" aria-label="Previous ${view}"><ha-icon data-leaf icon="mdi:chevron-left"></ha-icon></button><button data-act="calnow">Today</button><button data-act="calnav" data-v="1" aria-label="Next ${view}"><ha-icon data-leaf icon="mdi:chevron-right"></ha-icon></button>
+        <div class="seg">${["month", "week", "day"].map((x) => `<button data-act="calview" data-v="${x}" class="${x === view ? "sel" : ""}">${x[0].toUpperCase() + x.slice(1)}</button>`).join("")}</div></div>`;
+      const note = data.failed.length ? `<div class="err" data-key="err">Couldn't load: ${esc(data.failed.join(", "))}</div>`
+        : data.loading ? `<div class="err" data-key="err" style="color:var(--dim)">Loading events\u2026</div>` : "";
+
+      let body;
+      if (view === "month") {
+        const rows = days.length / 7;
+        const cell = (H - 28 - 60 - 20 - 20 - (note ? 30 : 0) - 4 * (rows - 1)) / rows;
+        const fit = Math.max(1, Math.floor((cell - 32) / 23));
+        body = `<div class="dow">${days.slice(0, 7).map((d) => `<span>${fmt(d, { weekday: "short" })}</span>`).join("")}</div><div class="mon" data-key="mon">${days.map((d) => {
+          const ev = onDay(d);
+          const show = ev.length > fit ? ev.slice(0, fit - 1) : ev;
+          return `<button data-act="calday" data-v="${+d}" class="${d.getMonth() !== date.getMonth() ? "out" : ""}"><span class="dn ${+d === today ? "now" : ""}">${d.getDate()}</span>${show.map((e) =>
+            `<span class="ev ${long(e, d) ? "fill" : ""}" style="${paint(e)}">${long(e, d) || e.s < +d ? "" : `<em>${time(e.s)}</em> `}${esc(e.title)}</span>`).join("")}${show.length < ev.length ? `<span class="more">+${ev.length - show.length} more</span>` : ""}</button>`;
+        }).join("")}</div>`;
+      } else {
+        const one = view === "day";
+        const cap = one ? 8 : 3;
+        const cols = days.map((d) => {
+          const ev = onDay(d);
+          const at = (t) => (new Date(t) - d) / 36e5;
+          return {
+            d,
+            all: ev.filter((e) => long(e, d)),
+            timed: ev.filter((e) => !long(e, d)).map((e) => ({ e, a: Math.max(0, e.s <= +d ? 0 : at(e.s)), b: Math.min(24, at(e.e)) })).sort((x, y) => x.a - y.a || y.b - x.b),
+          };
+        });
+        const timed = cols.flatMap((c) => c.timed);
+        const h0 = Math.min(7, ...timed.map((x) => Math.floor(x.a)));
+        const h1 = Math.max(21, ...timed.map((x) => Math.ceil(x.b)));
+        const span = h1 - h0;
+        const pos = (h) => `${(((h - h0) / span) * 100).toFixed(2)}%`;
+        for (const c of cols) {
+          // Events that overlap sit side by side.
+          let group = [];
+          let until = -1;
+          const close = () => group.forEach((x) => (x.of = Math.max(...group.map((y) => y.lane)) + 1));
+          for (const x of c.timed) {
+            if (x.a >= until) {
+              close();
+              group = [];
+              until = -1;
+            }
+            const used = group.filter((y) => Math.max(y.b, y.a + 0.7) > x.a).map((y) => y.lane);
+            x.lane = 0;
+            while (used.includes(x.lane)) x.lane++;
+            group.push(x);
+            until = Math.max(until, x.b, x.a + 0.7);
+          }
+          close();
+        }
+        const nowH = (Date.now() - today) / 36e5;
+        body = `<div class="wk ${one ? "one" : ""}" style="--n:${days.length}" data-key="wk"><span></span>${one ? "" : cols.map((c) => `<button class="wd ${+c.d === today ? "now" : ""}" data-act="calday" data-v="${+c.d}">${fmt(c.d, { weekday: "short" })} ${c.d.getDate()}</button>`).join("") + "<span></span>"}${cols.map((c) => {
+          const show = c.all.length > cap ? c.all.slice(0, cap - 1) : c.all;
+          return `<div class="ad">${show.map((e) => `<button class="ev fill" data-act="calev" data-v="${idx(e)}" style="${paint(e)}">${esc(e.title)}</button>`).join("")}${show.length < c.all.length ? `<span class="more">+${c.all.length - show.length} more</span>` : ""}</div>`;
+        }).join("")}</div>
+        <div class="tg ${one ? "one" : ""}" data-key="tg" style="--n:${days.length};--h:${span}"><div class="hr">${Array.from({ length: span - 1 }, (_, i) => h0 + i + 1).filter((h) => (H < 760 || span > 16 ? h % 2 === 0 : true)).map((h) => `<span style="top:${pos(h)}">${h % 12 || 12} ${h < 12 ? "AM" : "PM"}</span>`).join("")}</div>${cols.map((c) =>
+          `<div class="col">${c.timed.map((x) => `<button class="tb" data-act="calev" data-v="${idx(x.e)}" style="${paint(x.e)};top:${pos(x.a)};height:${(((x.b - x.a) / span) * 100).toFixed(2)}%;left:${((x.lane / x.of) * 100).toFixed(2)}%;width:${(100 / x.of).toFixed(2)}%">${((x.b - x.a) / span) * (H - 210) < (one ? 48 : 40) ? `<b>${one ? `<em>${time(x.e.s)}</em> ` : ""}${esc(x.e.title)}</b>` : `<b>${esc(x.e.title)}</b><span>${time(x.e.s)}${one && x.e.loc ? `, ${esc(x.e.loc)}` : ""}</span>`}</button>`).join("")}${+c.d === today && nowH >= h0 && nowH <= h1 ? `<div class="nl" style="top:${pos(nowH)}"></div>` : ""}</div>`).join("")}</div>`;
+      }
+
+      let box = "";
+      if (detail) {
+        const s = new Date(detail.s);
+        const last = new Date(detail.all ? detail.e - 1 : detail.e);
+        const o = { weekday: "long", month: "long", day: "numeric" };
+        const same = fmt(s, o) === fmt(last, o);
+        const when = detail.all ? (same ? `${fmt(s, o)}, all day` : `${fmt(s, o)} to ${fmt(last, o)}`) : same ? `${fmt(s, o)}, ${time(detail.s)} to ${time(detail.e)}` : `${fmt(s, o)}, ${time(detail.s)} to ${fmt(last, o)}, ${time(detail.e)}`;
+        box = `<div class="dim" data-key="det"><div class="det" role="dialog" aria-label="Event"><h3>${esc(detail.title)}</h3><div>${when}</div>${detail.loc ? `<div class="sub">${esc(detail.loc)}</div>` : ""}${detail.text ? `<p class="sub">${esc(detail.text)}</p>` : ""}
+          ${detail.cals.map((c) => `<div class="in" style="--c:${esc(c.color)}"><i></i><span>${esc(c.name)}</span></div>`).join("")}<button data-act="calclose">Close</button></div></div>`;
+      }
+      return `<section class="cal" data-key="cal">${side}<div class="cm" data-key="${view}">${head}${note}${body}</div>${box}</section>`;
+    }
+
     /* ---------- doorbell ---------- */
     _watchBell() {
       const d = this._c?.doorbell;
@@ -651,7 +933,7 @@
       if (event ? age < (old ? 120000 : 30000) : s.state === "on" && old) this._openRing();
     }
     _openRing() {
-      this._closeWx();
+      this._closePage();
       this._ring = {
         at: Date.now(),
         touched: 0,
@@ -744,7 +1026,7 @@
       const t = e.composedPath()[0];
       if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
       if (/^\d$/.test(e.key)) {
-        this._closeWx();
+        this._closePage();
         this._needPin = true; // typing a PIN while arming brings up the keypad
         this._digit(e.key);
       }
@@ -809,7 +1091,23 @@
         more: () => this._more(v),
         ringclose: () => this._closeRing(),
         forecast: () => this._openWx(),
-        wxback: () => this._closeWx(),
+        wxback: () => this._closePage(),
+        cal: () => this._openCal(),
+        calview: () => (this._cal.view = v),
+        calnav: () => this._calMove(Number(v)),
+        calnow: () => (this._cal.date = addDays(new Date(), 0)),
+        calday: () => Object.assign(this._cal, { view: "day", date: new Date(Number(v)) }),
+        calpage: () => (this._cal.page += Number(v)),
+        caltog: () => {
+          this._calHidden.has(v) ? this._calHidden.delete(v) : this._calHidden.add(v);
+          this._calSave();
+        },
+        calall: () => {
+          this._calHidden = new Set(v === "none" ? this._calList().map((c) => c.id) : []);
+          this._calSave();
+        },
+        calev: () => (this._cal.detail = this._calShown[Number(v)]),
+        calclose: () => (this._cal.detail = null),
         reply: () => this._reply(Number(v)),
         ringsound: () => (this._ring.sound = !this._ring.sound),
         alloff: () => {
@@ -905,9 +1203,9 @@
       if (!this._h || !this._c) return;
       const urgent = this._c.security_tab ? this._alerts().filter((x) => x.level > 1).length : 0;
       const t = document.createElement("template");
-      this._root.classList.toggle("wxon", !!this._wx);
+      this._root.classList.toggle("wxon", !!(this._wx || this._cal));
       this._sky.style.inset = this._wx ? "0" : ""; // the sky covers the alarm side too while the forecast is open
-      t.innerHTML = this._wx ? this._wxPage() :
+      t.innerHTML = this._cal ? this._calPage() : this._wx ? this._wxPage() :
         this._alarm() +
         `<main class="main">${this._top()}<div class="body" data-key="${this._tab}${this._room ?? ""}">${this[`_t_${this._tab}`]()}</div>
         <nav class="nav">${this._tabs().map(([k, n, i]) =>
@@ -931,7 +1229,7 @@
     /* Animated sky behind the Home tab. It is rebuilt only when the weather or day/night changes. */
     _weather() {
       const w = this._s(this._c.weather)?.state;
-      const x = this._c.weather_background !== false && (this._tab === "home" || this._wx) && SKY[w];
+      const x = this._c.weather_background !== false && !this._cal && (this._tab === "home" || this._wx) && SKY[w];
       this._root.classList.toggle("skyon", !!x);
       if (!x) this._root.classList.remove("skynight");
       this._sky.hidden = !x; // hidden elements don't animate, so other tabs cost nothing
@@ -1062,6 +1360,7 @@
       return `<header class="top"><div class="clock">${time}<small>${ap || ""}</small></div>
         <div><div>${d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</div>
         ${people.length ? `<div class="sub">${home.length ? `Home: ${esc(home.join(", "))}` : "Nobody home"}</div>` : ""}</div>
+        ${this._c.calendar !== false && this._calList().length ? `<button class="calb" data-act="cal" aria-label="Show the calendar"><ha-icon data-leaf icon="mdi:calendar-month"></ha-icon></button>` : ""}
         ${w && !DEAD.includes(w.state) ? `<button class="r" data-act="forecast" aria-label="Show the forecast"><ha-icon data-leaf icon="${wi}"></ha-icon><div><b>${Math.round(w.attributes.temperature)}\u00b0</b><div class="sub">${wn}${feels != null ? `, feels ${Math.round(feels)}\u00b0` : ""}</div></div></button>` : ""}</header>`;
     }
 
