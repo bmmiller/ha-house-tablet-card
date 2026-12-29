@@ -2,7 +2,7 @@
  * Everything shown is set in the dashboard YAML; you should not need to edit this file.
  * The PIN is never stored or checked here. It is sent to Home Assistant, which checks it. */
 (() => {
-  const VERSION = "2026.12.1";
+  const VERSION = "2026.12.2";
 
   const esc = (v) =>
     String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -68,17 +68,41 @@
   };
   const TABS = [
     ["home", "Home", "mdi:home"],
+    ["security", "Security", "mdi:shield-home-outline"],
+    ["rooms", "Rooms", "mdi:floor-plan"],
     ["lights", "Lights", "mdi:lightbulb-group"],
     ["climate", "Climate", "mdi:thermostat"],
     ["cameras", "Cameras", "mdi:cctv"],
   ];
   const DEAD = ["unavailable", "unknown"];
+  /* Sensor wording: [when on, when off, level when on, icon].
+   * Levels: 0 = information only, 1 = notice, 2 = needs attention, 3 = emergency. */
+  const KINDS = {
+    smoke: ["Smoke!", "Clear", 3, "mdi:smoke-detector-variant"],
+    carbon_monoxide: ["CO alarm!", "Clear", 3, "mdi:molecule-co"],
+    gas: ["Gas!", "Clear", 3, "mdi:gas-cylinder"],
+    moisture: ["Water leak!", "Dry", 3, "mdi:water-alert"],
+    glass: ["Glass break!", "Clear", 3, "mdi:window-closed-variant"],
+    tamper: ["Tampered!", "No tamper", 3, "mdi:shield-alert-outline"],
+    safety: ["Unsafe!", "Safe", 3, "mdi:alert"],
+    problem: ["Problem", "OK", 2, "mdi:alert-circle-outline"],
+    door: ["Open", "Closed", 1, "mdi:door"],
+    window: ["Open", "Closed", 1, "mdi:window-closed"],
+    opening: ["Open", "Closed", 1, "mdi:door"],
+    garage_door: ["Open", "Closed", 1, "mdi:garage"],
+    motion: ["Motion", "Quiet", 0, "mdi:motion-sensor"],
+    occupancy: ["Occupied", "Empty", 0, "mdi:account-outline"],
+    presence: ["Occupied", "Empty", 0, "mdi:account-outline"],
+    alert: ["Alert!", "Clear", 3, "mdi:alert-circle-outline"],
+  };
+  const EVENT_KINDS = { smoke: "smoke", co: "carbon_monoxide", glass_break: "glass", tamper: "tamper" };
+  const GAP = 12;
 
   const CSS = `
   :host{display:block;--bg:#101418;--tile:#1d242b;--tile2:#29323b;--ink:#f4f6f7;--dim:#b3bdc6;
     --lit:#ffd98a;--lit-ink:#2b1f05;--bad:#ff8a73;--r:18px}
   *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
-  .root{display:grid;grid-template-columns:minmax(340px,32%) 1fr;height:100%;background:var(--bg);color:var(--ink);
+  .root{display:grid;grid-template-columns:minmax(250px,22%) minmax(0,1fr);height:100%;background:var(--bg);color:var(--ink);
     font-family:Roboto,system-ui,sans-serif;font-size:18px;line-height:1.25;overflow:hidden;
     user-select:none;-webkit-user-select:none;touch-action:manipulation}
   button{font:inherit;color:inherit;border:0;background:none;text-align:left;cursor:pointer;touch-action:manipulation}
@@ -86,22 +110,22 @@
   button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   ha-icon{--mdc-icon-size:30px;display:inline-flex;flex:none}
 
-  .alarm{display:flex;flex-direction:column;padding:22px;gap:14px;min-height:0;transition:background .4s}
+  .alarm{display:flex;flex-direction:column;padding:18px 16px;gap:12px;min-height:0;min-width:0;transition:background .4s}
   .alarm.off{background:#14503f}.alarm.on{background:#1f4a8a}.alarm.wait{background:#8a4b00}
   .alarm.alert{background:#b3170f;animation:pulse 1s infinite alternate}.alarm.none{background:#3a424a}
   @keyframes pulse{to{background:#e0281c}}
   @media (prefers-reduced-motion:reduce){.alarm.alert{animation:none}.alarm{transition:none}}
-  .state{display:flex;align-items:center;gap:14px}
-  .state ha-icon{--mdc-icon-size:52px}
-  .state b{font-size:34px;line-height:1.1;font-weight:700}
-  .note{font-size:18px;min-height:46px;display:flex;align-items:center}
+  .state{display:flex;align-items:center;gap:10px}
+  .state ha-icon{--mdc-icon-size:42px}
+  .state b{font-size:27px;line-height:1.1;font-weight:700}
+  .note{font-size:17px;min-height:46px;display:flex;align-items:center}
   .note.warn{background:rgba(0,0,0,.35);border-radius:12px;padding:8px 14px;font-weight:600}
   .arm{display:grid;gap:14px;flex:1;min-height:0;grid-auto-rows:1fr}
-  .arm button{display:flex;align-items:center;gap:20px;padding:0 24px;border-radius:var(--r);
-    background:rgba(255,255,255,.16);font-size:30px;font-weight:700}
-  .arm button ha-icon{--mdc-icon-size:44px}
-  .arm button.sure{background:#ffd98a;color:#2b1f05;font-size:24px}
-  .arm button.cancel{flex-direction:column;justify-content:center;gap:12px;background:#fff;color:#12181d;font-size:38px;text-align:center}
+  .arm button{display:flex;align-items:center;gap:14px;padding:0 18px;border-radius:var(--r);
+    background:rgba(255,255,255,.16);font-size:25px;font-weight:700}
+  .arm button ha-icon{--mdc-icon-size:38px}
+  .arm button.sure{background:#ffd98a;color:#2b1f05;font-size:20px}
+  .arm button.cancel{flex-direction:column;justify-content:center;gap:12px;background:#fff;color:#12181d;font-size:32px;text-align:center}
   .arm button.cancel ha-icon{--mdc-icon-size:72px}
   .dots{height:52px;border-radius:12px;background:rgba(0,0,0,.35);display:flex;align-items:center;
     justify-content:center;gap:14px;font-size:20px}
@@ -113,56 +137,77 @@
   .pad button.go{grid-column:1/-1;background:#fff;color:#12181d;font-size:26px;font-weight:700}
 
   .main{display:flex;flex-direction:column;min-width:0;min-height:0}
-  .top{display:flex;align-items:center;gap:28px;padding:16px 24px 12px}
+  .top{display:flex;align-items:center;gap:28px;padding:14px 24px 10px}
   .clock{font-size:56px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
   .clock small{font-size:22px;font-weight:500;margin-left:6px}
   .sub{color:var(--dim)} .top .r{margin-left:auto;display:flex;align-items:center;gap:12px;text-align:right}
   .top .r b{font-size:34px;line-height:1.1} .top .r ha-icon{--mdc-icon-size:44px}
-  .body{flex:1;min-height:0;overflow-y:auto;padding:4px 24px 16px;display:flex;flex-direction:column;gap:14px;touch-action:pan-y}
-  .body>*{flex-shrink:0}
-  .grid{display:grid;gap:12px;grid-template-columns:repeat(4,1fr)}
-  .grid.three{grid-template-columns:repeat(3,1fr)}
-  .body>.fill{flex:1 0 auto;grid-auto-rows:minmax(100px,1fr)}
-  h2{font-size:18px;font-weight:600;color:var(--dim);margin-top:4px}
-  .tile{background:var(--tile);border-radius:var(--r);padding:14px 16px;min-height:100px;min-width:0;
+  .body{flex:1;min-height:0;overflow:hidden;padding:4px 24px 8px;display:flex;flex-direction:column;gap:12px}
+  .body>*{flex:none}
+  .grid{display:grid;gap:12px;align-content:start}
+  h2{font-size:17px;line-height:22px;height:22px;font-weight:600;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tile{background:var(--tile);border-radius:var(--r);padding:12px 16px;min-height:0;min-width:0;overflow:hidden;
     display:flex;flex-direction:column;justify-content:space-between;gap:8px;text-align:left}
   .tile>ha-icon{--mdc-icon-size:38px}
   .tile b{display:block;font-size:19px;font-weight:600;overflow-wrap:anywhere}
   .tile .sub{font-size:17px}
+  .row .tile:not(.thermo){flex-direction:row;align-items:center;justify-content:flex-start;gap:12px;padding:6px 14px;border-radius:14px}
+  .row .tile>ha-icon{--mdc-icon-size:28px} .row .tile>div{min-width:0;flex:1}
+  .row .tile b{font-size:17px;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .row .tile .sub{font-size:15px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row.tight .tile{gap:9px;padding:4px 10px} .row.tight .tile b{display:block;font-size:15px;white-space:nowrap;text-overflow:ellipsis}
+  .slim .room b{font-size:18px!important} .row .room b{font-size:18px!important}
+  .row .tile.thermo,.slim .tile.thermo{padding:6px 8px;gap:4px} .row .thermo .t strong,.slim .thermo .t strong{font-size:26px}
+  .row .thermo button.pm,.slim .thermo button.pm{height:100%;max-height:58px;width:44px} .row .thermo .sub ha-icon,.slim .thermo .sub ha-icon{display:none}
+  .slim .thermo .sub{font-size:15px}
+  .tile .line{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%}
+  .tile .batt{display:inline-flex;align-items:center;gap:2px;font-size:15px;color:var(--dim);white-space:nowrap;margin-left:auto}
+  .batt ha-icon{--mdc-icon-size:20px} .tile .batt.low{color:var(--bad);font-weight:700}
+  .tile.act{box-shadow:inset 0 0 0 2px #6fb1ff} .tile.warn{box-shadow:inset 0 0 0 3px var(--lit)} .tile.warn .sub{color:var(--lit);font-weight:700}
+  .tile.crit{background:#b3170f} .tile.crit .sub,.tile.crit .batt{color:#fff;font-weight:700}
+  .alerts{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px;height:60px}
+  .alerts>div{display:flex;align-items:center;gap:12px;border-radius:14px;padding:0 16px;background:#14503f;font-weight:600;min-width:0;line-height:1.15}
+  .alerts>div>span{min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .alerts>.l1,.alerts>.l2{background:var(--lit);color:var(--lit-ink)} .alerts>.l3{background:#b3170f}
+  .room b{font-size:22px!important} .room .on{color:var(--lit)!important;font-weight:600}
+  .rhead{display:flex;align-items:center;gap:18px;height:60px}
+  .rhead button{height:60px;border-radius:14px;background:var(--tile2);padding:0 20px;display:flex;align-items:center;gap:8px;font-weight:600;white-space:nowrap}
+  .rhead button.sure{background:#fff;color:#12181d}
+  .rhead strong{font-size:30px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .rhead .end{margin-left:auto}
+  .pager{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;height:52px;text-align:center;margin-top:auto}
+  .pager button{height:52px;border-radius:14px;background:var(--tile2);text-align:center;font-weight:600}
+  .nav button{position:relative} .badge{position:absolute;top:5px;right:6px;background:#d0271b;color:#fff;border-radius:12px;min-width:24px;height:24px;font-size:16px;line-height:24px;text-align:center;padding:0 6px}
   .tile.lit{background:var(--lit);color:var(--lit-ink)} .tile.lit .sub{color:#5a4410}
   .tile.bad{box-shadow:inset 0 0 0 3px var(--bad)} .tile.bad .sub{color:var(--bad);font-weight:700}
   .tile.sure{background:#fff;color:#12181d;box-shadow:none} .tile.sure .sub{color:#12181d;font-weight:700}
-  .strip{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:12px}
   .chip{background:var(--tile);border-radius:14px;padding:10px 14px;min-width:0}
   .chip b{display:flex;align-items:center;gap:8px;font-size:18px;margin-top:2px} .chip ha-icon{--mdc-icon-size:26px} .chip.bad b{color:var(--bad)}
   .chip .sub{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .thermo{flex-direction:row;align-items:center;gap:10px}
+  .tile.thermo{flex-direction:row;align-items:center;gap:10px}
   .thermo .t{flex:1;min-width:0} .thermo .t strong{font-size:40px;line-height:1.05;display:block}
   .thermo button.pm{width:58px;height:64px;border-radius:14px;background:var(--tile2);font-size:34px;text-align:center;flex:none}
-  .thermo.big{padding:20px 24px;gap:18px} .thermo.big .t strong{font-size:72px}
-  .thermo.big button.pm{width:104px;height:104px;font-size:52px}
+  .thermo.big{height:128px;padding:12px 20px;gap:18px} .thermo.big .t strong{font-size:58px}
+  .thermo.big button.pm{width:104px;height:100px;font-size:52px}
   .thermo .sub{white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:5px} .thermo .sub ha-icon{--mdc-icon-size:22px}
-  .read .sub{display:flex;align-items:center;gap:10px} .read ha-icon{--mdc-icon-size:28px}
-  .read strong{font-size:34px;line-height:1.1}
-  .cams{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
-  .cam{position:relative;border-radius:var(--r);overflow:hidden;background:#000;aspect-ratio:16/10;padding:0}
+  .cam{position:relative;border-radius:var(--r);overflow:hidden;background:#000;padding:0;min-width:0;min-height:0}
   .cam img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
   .cam span{position:absolute;left:0;right:0;bottom:0;padding:26px 16px 12px;font-size:20px;font-weight:600;
     background:linear-gradient(transparent,rgba(0,0,0,.8))}
-  .nav{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:10px 24px 18px}
+  .nav{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px;padding:8px 24px 16px}
   .nav button{min-height:68px;border-radius:var(--r);background:var(--tile);display:flex;align-items:center;justify-content:center;
-    gap:12px;font-size:20px;font-weight:600;color:var(--dim)}
+    gap:9px;font-size:18px;font-weight:600;color:var(--dim)}
   .nav button.sel{background:var(--ink);color:#12181d}
-  .wide{border-radius:var(--r);background:var(--tile2);min-height:64px;padding:0 24px;font-weight:600;text-align:center}
+  .wide{border-radius:var(--r);background:var(--tile2);height:56px;padding:0 24px;font-weight:600;text-align:center}
   .wide.sure{background:#fff;color:#12181d}
   .toast{position:absolute;left:50%;bottom:110px;transform:translateX(-50%);background:#fff;color:#12181d;border-radius:14px;
     padding:16px 24px;font-weight:600;z-index:3;max-width:80%}
-  @media (max-height:770px){.clock{font-size:44px}.alarm{padding:16px;gap:10px}.state ha-icon{--mdc-icon-size:42px}
-    .state b{font-size:29px}.tile{min-height:88px;padding:10px 14px;gap:4px}.tile>ha-icon{--mdc-icon-size:30px}.chip{padding:7px 14px}.fill{grid-auto-rows:minmax(88px,1fr)}
+  @media (max-height:770px){.clock{font-size:44px}.alarm{padding:14px;gap:10px}.state ha-icon{--mdc-icon-size:36px}
+    .state b{font-size:25px}.tile{padding:8px 14px;gap:4px}.tile>ha-icon{--mdc-icon-size:30px}
     .nav button{min-height:60px}.nav{padding-bottom:12px}.top{padding-top:10px}.body{gap:11px}}
   @media (orientation:portrait){.root{grid-template-columns:1fr;grid-template-rows:minmax(420px,44%) 1fr}
     .arm{grid-template-columns:repeat(3,1fr)}.arm button{flex-direction:column;justify-content:center;font-size:24px;padding:8px;gap:10px;text-align:center}
-    .arm button.sure{font-size:20px}.arm button.cancel{grid-column:1/-1}}
+    .arm button.sure{font-size:20px}.arm button.cancel{grid-column:1/-1}
+    .nav button{flex-direction:column;gap:2px;font-size:16px;padding:6px 0}}
   `;
 
   class HouseTabletCard extends HTMLElement {
@@ -176,6 +221,10 @@
       this._msg = "";
       this._sure = null;
       this._target = {};
+      this._room = null;
+      this._page = {};
+      this._w = 900;
+      this._ht = 560;
       this._camTick = Date.now();
       this._lastTouch = Date.now();
       const r = this._root;
@@ -229,12 +278,17 @@
     _size() {
       const top = Math.max(0, this.getBoundingClientRect().top);
       this.style.height = `${Math.max(480, window.innerHeight - top)}px`;
+      this._draw();
     }
 
     _tick() {
       const now = Date.now();
       if (this._pin && now - this._lastTouch > 20000) this._pin = "";
-      if (this._tab !== "home" && now - this._lastTouch > 120000) this._tab = "home";
+      if (this._tab !== "home" && now - this._lastTouch > 120000) {
+        this._tab = "home";
+        this._room = null;
+        this._page = {};
+      }
       if (this._sure && now > this._sure.until) this._sure = null;
       if (this._toast && now > this._toast.until) this._toast = null;
       if (this._check && now > this._check.until) {
@@ -303,7 +357,8 @@
         }
         if (st === "arming") this._armingAt = Date.now();
         else this._needPin = false;
-        if (st?.startsWith("armed_") && this._check?.cancel) {
+        // Never leave the keypad waiting on a cancel once the alarm is armed or going off.
+        if (this._armed(st) && !["arming", "disarming"].includes(st) && this._check?.cancel) {
           this._check = null;
           this._msg = "Too late to cancel";
         }
@@ -386,8 +441,8 @@
       const go = {
         tab: () => {
           this._tab = v;
-          const body = this.shadowRoot.querySelector(".body");
-          if (body) body.scrollTop = 0;
+          this._room = null;
+          this._page = {};
         },
         back: () => (this._pin = this._pin.slice(0, -1)),
         clear: () => {
@@ -396,6 +451,15 @@
         },
         disarm: () => this._disarm(),
         cancel: () => this._cancel(),
+        room: () => {
+          this._room = v === "" ? null : Number(v);
+          this._page = {};
+        },
+        page: () => (this._page[v] = (this._page[v] || 0) + Number(b.dataset.d)),
+        roomoff: () => {
+          if (this._confirm("roomoff"))
+            this._call("homeassistant", "turn_off", { entity_id: this._roomLights(this._c.rooms[this._room]) }).catch(() => {});
+        },
         arm: () => this._arm(v),
         toggle: () => this._call("homeassistant", "toggle", { entity_id: v }).catch(() => {}),
         lock: () => this._lock(v),
@@ -472,16 +536,80 @@
     }
 
     /* ---------- drawing ---------- */
-    _draw() {
+    _tabs() {
+      const c = this._c;
+      return TABS.filter(([k]) => (k === "security" ? c.security_tab : k === "rooms" ? c.rooms?.length : true));
+    }
+    _draw(again) {
       if (!this._h || !this._c) return;
+      const urgent = this._c.security_tab ? this._alerts().filter((x) => x.level > 1).length : 0;
       const t = document.createElement("template");
       t.innerHTML =
         this._alarm() +
-        `<main class="main">${this._top()}<div class="body" data-key="${this._tab}">${this[`_t_${this._tab}`]()}</div>
-        <nav class="nav">${TABS.map(([k, n, i]) =>
-          `<button data-act="tab" data-v="${k}" class="${k === this._tab ? "sel" : ""}"><ha-icon data-leaf icon="${i}"></ha-icon>${n}</button>`).join("")}</nav></main>` +
+        `<main class="main">${this._top()}<div class="body" data-key="${this._tab}${this._room ?? ""}">${this[`_t_${this._tab}`]()}</div>
+        <nav class="nav">${this._tabs().map(([k, n, i]) =>
+          `<button data-act="tab" data-v="${k}" class="${k === this._tab ? "sel" : ""}"><ha-icon data-leaf icon="${i}"></ha-icon><span>${n}</span>${k === "security" && urgent ? `<span class="badge" aria-label="${urgent} alerts">${urgent}</span>` : ""}</button>`).join("")}</nav></main>` +
         (this._toast ? `<div class="toast" role="alert">${esc(this._toast.text)}</div>` : "");
       morph(this._root, t.content);
+      // Nothing scrolls: every tab is laid out for the space it really has.
+      const body = this._root.querySelector(".body");
+      const w = body.clientWidth - 48;
+      const h = body.clientHeight - 12;
+      if (!again && w > 0 && h > 0 && (Math.abs(w - this._w) > 1 || Math.abs(h - this._ht) > 1)) {
+        this._w = w;
+        this._ht = h;
+        this._draw(true);
+      }
+    }
+
+    /* ---------- layout without scrolling ---------- */
+    /* Best column count for n tiles in w by h; null if they can't fit at a readable size. */
+    _cols(n, w, h, { minW = 150, minH = 62, ratio = 1.9, max = 8 } = {}) {
+      let best = null;
+      for (let c = 1; c <= max; c++) {
+        const tw = (w - GAP * (c - 1)) / c;
+        const rows = Math.ceil(n / c);
+        const th = (h - GAP * (rows - 1)) / rows;
+        if ((tw < minW && c > 1) || th < minH) continue;
+        const score = Math.min(tw / ratio, th);
+        if (!best || score > best.score + 0.5) best = { c, th, score };
+      }
+      return best;
+    }
+    _box(tiles, c, th) {
+      const cls = `${th < 108 ? "row" : ""} ${th < 76 ? "tight" : ""} ${(this._w - GAP * (c - 1)) / c < 235 ? "slim" : ""}`;
+      return `<div class="grid ${cls}" style="grid-template-columns:repeat(${c},minmax(0,1fr));grid-auto-rows:${Math.floor(th)}px">${tiles.join("")}</div>`;
+    }
+    /* A grid that fills h, split into pages only when the tiles would get too small to use. */
+    _grid(key, tiles, h, opt = {}) {
+      if (!tiles.length) return "";
+      const fit = this._cols(tiles.length, this._w, h, opt);
+      if (fit) return this._box(tiles, fit.c, Math.min(fit.th, opt.maxH || 170));
+      const { minW = 150, minH = 62 } = opt;
+      const room = h - 52 - GAP;
+      const c = Math.max(1, Math.floor((this._w + GAP) / (minW + GAP)));
+      const rows = Math.max(1, Math.floor((room + GAP) / (minH + GAP)));
+      const pages = Math.ceil(tiles.length / (c * rows));
+      const p = (this._page[key] = Math.min(pages - 1, Math.max(0, this._page[key] || 0)));
+      return this._box(tiles.slice(p * c * rows, (p + 1) * c * rows), c, (room - GAP * (rows - 1)) / rows) +
+        `<div class="pager"><button data-act="page" data-v="${key}" data-d="-1" ${p ? "" : "disabled"}>Previous</button><span>Page ${p + 1} of ${pages}</span><button data-act="page" data-v="${key}" data-d="1" ${p < pages - 1 ? "" : "disabled"}>Next</button></div>`;
+    }
+    /* Titled groups sharing one tile size. Falls back to one paged grid when headings don't fit. */
+    _sections(key, groups, h) {
+      const gs = groups.filter((g) => g.tiles.length);
+      if (!gs.length) return "";
+      const free = h - gs.length * (22 + GAP) - (gs.length - 1) * GAP;
+      let best = null;
+      for (let c = 2; c <= 7; c++) {
+        const tw = (this._w - GAP * (c - 1)) / c;
+        if (tw < 150) break;
+        const rows = gs.reduce((s, g) => s + Math.ceil(g.tiles.length / c), 0);
+        const th = (free - GAP * (rows - gs.length)) / rows;
+        const score = Math.min(tw / 1.9, th);
+        if (th >= 58 && (!best || score > best.score + 0.5)) best = { c, th, score };
+      }
+      if (!best) return this._grid(key, gs.flatMap((g) => g.flat || g.tiles), h, { minH: 58 });
+      return gs.map((g) => `<h2>${esc(g.title)}</h2>${this._box(g.tiles, best.c, Math.min(best.th, 150))}`).join("");
     }
 
     _alarm() {
@@ -541,14 +669,14 @@
         ${w && !DEAD.includes(w.state) ? `<div class="r"><ha-icon data-leaf icon="${wi}"></ha-icon><div><b>${Math.round(w.attributes.temperature)}\u00b0</b><div class="sub">${wn}${feels != null ? `, feels ${Math.round(feels)}\u00b0` : ""}</div></div></div>` : ""}</header>`;
     }
 
-    _light(it) {
+    _light(it, room) {
       const s = this._s(it.entity);
       const dead = !s || DEAD.includes(s.state);
       const on = s?.state === "on";
       const pct = on && s.attributes.brightness ? ` ${Math.round(s.attributes.brightness / 2.55)}%` : "";
-      const icon = it.icon || (it.entity.startsWith("fan.") ? "mdi:fan" : on ? "mdi:lightbulb" : "mdi:lightbulb-outline");
+      const icon = it.icon || (it.entity.startsWith("fan.") ? "mdi:fan" : it.entity.startsWith("switch.") ? "mdi:power-socket-us" : it.entity.startsWith("humidifier.") ? "mdi:air-humidifier" : on ? "mdi:lightbulb" : "mdi:lightbulb-outline");
       return `<button class="tile ${on ? "lit" : ""}" data-key="${it.entity}" data-act="toggle" data-v="${it.entity}" data-more="${it.entity}" aria-pressed="${on}" ${dead ? "disabled" : ""}>
-        <ha-icon data-leaf icon="${icon}"></ha-icon><div><b>${esc(this._name(it))}</b><span class="sub">${dead ? "Offline" : on ? `On${pct}` : "Off"}</span></div></button>`;
+        <ha-icon data-leaf icon="${icon}"></ha-icon><div><b>${esc(this._name(it))}</b><span class="sub">${dead ? "Offline" : on ? `On${pct}` : "Off"}${room ? `, ${esc(room)}` : ""}</span></div></button>`;
     }
 
     _lockTile(it) {
@@ -572,8 +700,7 @@
         <ha-icon data-leaf icon="${st === "closed" ? "mdi:garage" : "mdi:garage-open"}"></ha-icon><div><b>${esc(this._name(it))}</b><span class="sub">${text}</span></div></button>`;
     }
 
-    _thermo(big) {
-      const id = this._c.climate?.entity;
+    _thermo(big, id = this._c.climate?.entity) {
       const s = this._s(id);
       if (!s) return "";
       const a = s.attributes;
@@ -582,7 +709,7 @@
       const actIcon = { heating: "mdi:fire", cooling: "mdi:snowflake", fan: "mdi:fan", drying: "mdi:water-percent" }[a.hvac_action] || "mdi:thermostat";
       const goal = set != null ? `${big ? "Set to" : "Set"} ${set}\u00b0` : a.target_temp_low != null ? `${a.target_temp_low}\u00b0 to ${a.target_temp_high}\u00b0` : "Off";
       const dis = set == null ? "disabled" : "";
-      return `<div class="tile thermo ${big ? "big" : ""}" data-key="thermo"><button class="pm" data-act="temp" data-v="${id}" data-d="-1" aria-label="Cooler" ${dis}>\u2212</button>
+      return `<div class="tile thermo ${big ? "big" : ""}" data-key="thermo-${id}"><button class="pm" data-act="temp" data-v="${id}" data-d="-1" aria-label="Cooler" ${dis}>\u2212</button>
         <button class="t" style="text-align:center" data-act="more" data-v="${id}"><strong>${a.current_temperature != null ? Math.round(a.current_temperature) : "\u2013"}\u00b0</strong><span class="sub"><ha-icon data-leaf icon="${actIcon}"></ha-icon>${goal}${big && act ? `. ${act}` : ""}</span></button>
         <button class="pm" data-act="temp" data-v="${id}" data-d="1" aria-label="Warmer" ${dis}>+</button></div>`;
     }
@@ -590,15 +717,138 @@
     _t_home() {
       const c = this._c;
       const sec = (c.security || []).filter((d) => d.chip !== false);
-      return `<div class="grid three">${(c.locks || []).map((l) => this._lockTile(l)).join("")}${(c.covers || []).map((l) => this._coverTile(l)).join("")}${this._thermo(false)}</div>
-        <div class="strip">${sec.map((d) => {
-          const st = this._s(d.entity)?.state;
-          const dead = !st || DEAD.includes(st);
-          const on = this._isOpen(d);
-          const [y, n] = d.motion ? ["Motion", "Quiet"] : ["Open", "Closed"];
-          return `<div class="chip ${(on && !d.motion) || dead ? "bad" : ""}" data-key="${d.entity}"><div class="sub">${esc(this._name(d))}</div><b><ha-icon data-leaf icon="${this._secIcon(d, on)}"></ha-icon>${dead ? "Offline" : on ? y : n}</b></div>`;
-        }).join("")}</div>
-        <div class="grid fill">${(c.favorites || []).filter((f) => this._visible(f)).map((f) => (f.action === "all_off" ? this._allOffTile(f) : this._light(f))).join("")}</div>`;
+      const main = [...(c.locks || []).map((l) => this._lockTile(l)), ...(c.covers || []).map((l) => this._coverTile(l)), this._thermo(false)].filter(Boolean);
+      const chips = sec.map((d) => {
+        const st = this._s(d.entity)?.state;
+        const dead = !st || DEAD.includes(st);
+        const on = this._isOpen(d);
+        const [y, n] = d.motion ? ["Motion", "Quiet"] : ["Open", "Closed"];
+        return `<div class="chip ${(on && !d.motion) || dead ? "bad" : ""}" data-key="${d.entity}"><div class="sub">${esc(this._name(d))}</div><b><ha-icon data-leaf icon="${this._secIcon(d, on)}"></ha-icon>${dead ? "Offline" : on ? y : n}</b></div>`;
+      });
+      const favs = (c.favorites || []).filter((f) => this._visible(f)).map((f) => (f.action === "all_off" ? this._allOffTile(f) : this._light(f)));
+      const mc = Math.max(1, Math.min(main.length, Math.floor((this._w + GAP) / 232)));
+      const mr = Math.ceil(main.length / mc);
+      const cc = Math.max(1, Math.min(chips.length, Math.floor((this._w + GAP) / 132)));
+      const cr = Math.ceil(chips.length / cc);
+      const blocks = [main, chips, favs].filter((x) => x.length).length;
+      const chipH = cr * 68 + Math.max(0, cr - 1) * GAP;
+      const free = this._ht - chipH - Math.max(0, blocks - 1) * GAP;
+      const mh = Math.max(66, Math.min(118, (free * (favs.length ? 0.4 : 1) - (mr - 1) * GAP) / mr));
+      return (main.length ? this._box(main, mc, mh) : "") + (chips.length ? this._box(chips, cc, 68) : "") +
+        this._grid("fav", favs, free - (main.length ? mr * mh + (mr - 1) * GAP : 0), { minW: 170 });
+    }
+
+    /* ---------- security tab ---------- */
+    _check1(x) {
+      const id = x.entity;
+      const s = this._s(id);
+      let kind = x.type || s?.attributes.device_class;
+      if (!s || s.state === "unavailable") return { level: 2, text: "Offline", kind };
+      if (id.startsWith("event.")) {
+        // Event entities hold the time of the last event, so an alarm counts as active for a while.
+        const on = Date.now() - Date.parse(s.state) < (x.minutes || 10) * 60000;
+        kind = (on && EVENT_KINDS[s.attributes.event_type]) || x.type;
+        const k = KINDS[kind] || KINDS.alert;
+        return { on, level: on ? k[2] : 0, text: on ? k[0] : "Clear", kind };
+      }
+      if (s.state === "unknown") return { level: 2, text: "No data", kind };
+      const k = KINDS[kind] || KINDS.alert;
+      const on = ["on", "open", "opening"].includes(s.state);
+      return { on, level: on ? k[2] : 0, text: on ? k[0] : k[1], kind };
+    }
+    /* A sensor's state is the worst of its own entity and any extra "alarms" entities. */
+    _sensor(d) {
+      const main = this._check1(d);
+      const extra = (d.alarms || []).map((x) => this._check1(typeof x === "string" ? { entity: x } : x));
+      const top = extra.reduce((a, b) => (b.level > a.level ? b : a), main);
+      const raw = d.battery && this._s(d.battery)?.state;
+      const pct = raw && Number.isFinite(Number(raw)) ? Math.round(Number(raw)) : null;
+      const low = raw === "on" || (pct !== null && pct <= (this._c.security_tab?.low_battery ?? 20));
+      return { ...top, icon: d.icon || (KINDS[main.kind] || KINDS.alert)[3], pct, low, hasBatt: !!d.battery };
+    }
+    _alerts() {
+      const out = [];
+      if (this._s(this._c.alarm.entity)?.state === "triggered") out.push({ level: 3, name: "Alarm", text: "Triggered!", icon: "mdi:shield-alert" });
+      for (const d of this._c.security_tab.sensors || []) {
+        const r = this._sensor(d);
+        if (r.level) out.push({ level: r.level, name: this._name(d), text: r.text, icon: (KINDS[r.kind] || KINDS.alert)[3] });
+        if (r.low) out.push({ level: 2, name: this._name(d), text: r.pct === null ? "Low battery" : `Battery ${r.pct}%`, icon: "mdi:battery-alert" });
+      }
+      return out.sort((a, b) => b.level - a.level);
+    }
+    _sensorTile(d) {
+      const r = this._sensor(d);
+      const cls = ["", "warn", "bad", "crit"][r.level] || (r.on ? "act" : "");
+      const bi = r.low ? "mdi:battery-alert" : r.pct === null ? "mdi:battery-unknown" : r.pct > 94 ? "mdi:battery" : `mdi:battery-${Math.max(10, Math.round(r.pct / 10) * 10)}`.replace("-100", "");
+      const batt = r.hasBatt ? `<span class="batt ${r.low ? "low" : ""}"><ha-icon data-leaf icon="${bi}"></ha-icon>${r.pct === null ? (r.low ? "Low" : "\u2013") : `${r.pct}%`}</span>` : "";
+      return `<button class="tile ${cls}" data-key="${d.entity}" data-act="more" data-v="${d.entity}"><ha-icon data-leaf icon="${r.icon}"></ha-icon><div><b>${esc(this._name(d))}</b><div class="line"><span class="sub">${r.text}</span>${batt}</div></div></button>`;
+    }
+    _t_security() {
+      const t = this._c.security_tab;
+      const al = this._alerts();
+      const show = al.length > 4 ? al.slice(0, 3) : al;
+      const rest = al.slice(show.length);
+      const bar = al.length
+        ? show.map((x) => `<div class="l${x.level}"><ha-icon data-leaf icon="${x.icon}"></ha-icon><span>${esc(x.name)}: ${x.text}</span></div>`).join("") +
+          (rest.length ? `<div class="l${rest[0].level}"><span>+${rest.length} more: ${esc(rest.map((x) => x.name).join(", "))}</span></div>` : "")
+        : `<div><ha-icon data-leaf icon="mdi:shield-check"></ha-icon><span>No active alerts</span></div>`;
+      const cams = t.cameras || this._c.cameras || [];
+      const tiles = (t.sensors || []).filter((d) => !d.quiet).map((d) => this._sensorTile(d));
+      const free = this._ht - 60 - GAP;
+      const camH = cams.length ? Math.round(free * (tiles.length ? 0.4 : 1)) : 0;
+      return `<div class="alerts" role="status">${bar}</div>` +
+        this._grid("sec", tiles, free - (camH ? camH + GAP : 0), { minW: 170, ratio: 2.4, maxH: 150 }) +
+        (camH ? this._cams(cams, camH) : "");
+    }
+
+    /* ---------- rooms ---------- */
+    _roomLights(r) {
+      return (r?.items || []).map((i) => i.entity).filter((id) => id.startsWith("light.") && this._s(id)?.state === "on");
+    }
+    _degrees(id) {
+      const v = parseFloat(this._s(id)?.state);
+      return Number.isFinite(v) ? `${Math.round(v)}\u00b0` : "";
+    }
+    _t_rooms() {
+      const rooms = this._c.rooms || [];
+      const r = rooms[this._room];
+      if (!r) {
+        return this._grid("rooms", rooms.map((x, i) => {
+          const sw = (x.items || []).filter((it) => /^(light|fan|switch|humidifier)\./.test(it.entity));
+          const on = sw.filter((it) => this._s(it.entity)?.state === "on").length;
+          const busy = this._s(x.occupancy)?.state === "on";
+          const bits = [this._degrees(x.temperature), busy ? "Occupied" : ""].filter(Boolean).join(", ");
+          return `<button class="tile room" data-key="room-${i}" data-act="room" data-v="${i}"><ha-icon data-leaf icon="${x.icon || "mdi:door"}"></ha-icon><div><b>${esc(x.name)}</b><div class="line"><span class="sub">${bits}</span><span class="sub ${on ? "on" : ""}">${on ? `${on} on` : sw.length ? "All off" : ""}</span></div></div></button>`;
+        }), this._ht, { minW: 170, ratio: 1.6, maxH: 200 });
+      }
+      const lit = this._roomLights(r).length;
+      const sure = lit && this._sure?.key === "roomoff";
+      const info = [this._degrees(r.temperature), r.occupancy ? this._check1({ entity: r.occupancy }).text : ""].filter(Boolean).join(", ");
+      return `<div class="rhead"><button data-act="room" data-v=""><ha-icon data-leaf icon="mdi:chevron-left"></ha-icon>Rooms</button><strong>${esc(r.name)}</strong><span class="sub">${info}</span>
+        ${lit ? `<button class="end ${sure ? "sure" : ""}" data-act="roomoff">${sure ? "Tap again" : "Lights off"}</button>` : ""}</div>` +
+        this._grid("room", (r.items || []).map((i) => this._item(i)), this._ht - 60 - GAP, { minW: 190, ratio: 2, maxH: 150 });
+    }
+    /* Any entity as a tile, by its domain. */
+    _item(it) {
+      const id = it.entity;
+      const dom = id.split(".")[0];
+      if (["light", "fan", "switch", "humidifier", "input_boolean"].includes(dom)) return this._light(it);
+      if (dom === "lock") return this._lockTile(it);
+      if (dom === "cover") return this._coverTile(it);
+      if (dom === "climate" && this._s(id)) return this._thermo(false, id);
+      if (dom === "binary_sensor" || dom === "event") return this._sensorTile(it);
+      const s = this._s(id);
+      const dead = !s || DEAD.includes(s.state);
+      const a = s?.attributes || {};
+      const num = parseFloat(s?.state);
+      let text = dead ? "Offline" : s.state;
+      let icon = it.icon || { temperature: "mdi:thermometer", humidity: "mdi:water-percent", battery: "mdi:battery", carbon_dioxide: "mdi:molecule-co2" }[a.device_class] || "mdi:gauge";
+      if (dom === "media_player") {
+        text = dead ? "Offline" : a.media_title && s.state !== "off" ? a.media_title : s.state.charAt(0).toUpperCase() + s.state.slice(1);
+        icon = it.icon || "mdi:television";
+      } else if (!dead && dom === "sensor" && Number.isFinite(num)) text = `${Math.round(num)}${a.unit_of_measurement?.startsWith("\u00b0") ? "\u00b0" : a.unit_of_measurement === "%" ? "%" : ` ${a.unit_of_measurement || ""}`}`;
+      const live = dom === "media_player" && !dead && !["off", "standby", "idle"].includes(s.state);
+      return `<button class="tile ${live ? "act" : ""}" data-key="${id}" data-act="more" data-v="${id}"><ha-icon data-leaf icon="${icon}"></ha-icon><div><b>${esc(this._name(it))}</b><span class="sub">${esc(text)}</span></div></button>`;
     }
 
     /* icon = normal, icon_open = shown while open or while motion is seen */
@@ -622,27 +872,30 @@
       const sure = this._sure?.key === "alloff";
       return `<button class="wide ${sure ? "sure" : ""}" data-key="alloff" data-act="alloff" ${n ? "" : "disabled"}>${
         !n ? "All lights are off" : sure ? `Tap again to turn off ${n}` : `Turn off all lights (${n} on)`}</button>` +
-        (this._c.lights || []).map((r) => `<h2 data-key="h-${esc(r.room)}">${esc(r.room)}</h2><div class="grid" data-key="${esc(r.room)}">${r.items.map((i) => this._light(i)).join("")}</div>`).join("");
+        this._sections("lights", (this._c.lights || []).map((r) => ({ title: r.room, tiles: r.items.map((i) => this._light(i)), flat: r.items.map((i) => this._light(i, r.room)) })), this._ht - 56 - GAP);
     }
 
     _t_climate() {
       const c = this._c.climate || {};
-      const read = (it) => {
-        const s = this._s(it.entity);
-        const v = Number(s?.state);
-        return `<div class="tile read" data-key="${it.entity}"><span class="sub"><ha-icon data-leaf icon="${it.icon || "mdi:thermometer"}"></ha-icon>${esc(this._name(it))}</span><strong>${Number.isFinite(v) && s ? `${Math.round(v)}\u00b0` : "\u2013"}</strong></div>`;
-      };
-      return `${this._thermo(true)}<h2>Rooms</h2><div class="grid three">${(c.rooms || []).map(read).join("")}</div>
-        <h2>Fans</h2><div class="grid three">${(c.fans || []).map((f) => this._light(f)).join("")}</div>`;
+      const top = this._thermo(true);
+      return top + this._sections("climate", [
+        { title: "Rooms", tiles: (c.rooms || []).map((r) => this._item(r)) },
+        { title: "Fans", tiles: (c.fans || []).map((f) => this._light(f)) },
+      ], this._ht - (top ? 128 + GAP : 0));
     }
 
     _t_cameras() {
-      return `<div class="cams">${(this._c.cameras || []).map((it) => {
+      return this._cams(this._c.cameras || [], this._ht);
+    }
+    _cams(list, h) {
+      if (!list.length) return "";
+      const { c, th } = this._cols(list.length, this._w, h, { minW: 120, minH: 1, ratio: 1.6, max: 6 });
+      return this._box(list.map((it) => {
         const s = this._s(it.entity);
         const pic = s && s.state !== "unavailable" && s.attributes.entity_picture;
         const url = pic && (this._h.hassUrl ? this._h.hassUrl(pic) : pic);
         return `<button class="cam" data-key="${it.entity}" data-act="more" data-v="${it.entity}">${url ? `<img alt="" src="${esc(url)}&t=${this._camTick}">` : ""}<span>${esc(this._name(it))}${url ? "" : ": offline"}</span></button>`;
-      }).join("")}</div><div class="sub">Pictures refresh every 5 seconds. Tap one for live video.</div>`;
+      }), c, th);
     }
   }
 

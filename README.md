@@ -1,6 +1,6 @@
 # House Tablet Card
 
-A full-screen Home Assistant wall panel for tablets around 11 inches. The alarm stays visible on the left, with large arm buttons and a PIN keypad. Lights, climate, door status, locks, garage doors and cameras are on the right.
+A full-screen Home Assistant wall panel for tablets around 11 inches. The alarm stays visible on the left, with large arm buttons and a PIN keypad. Lights, climate, door status, locks, garage doors, cameras, security sensors and rooms are on the right. Nothing scrolls: tiles resize to fit the screen, and very long lists split into pages.
 
 Everything is set in the dashboard YAML, so there is no need to edit the JavaScript.
 
@@ -76,6 +76,50 @@ views:
         cameras:
           - { entity: camera.front_door, name: Front door }
 ```
+
+### Security tab
+
+Add `security_tab` to show a tab with active alerts, sensor status, battery levels and cameras. The tab button shows how many alerts need attention.
+
+```yaml
+        security_tab:
+          low_battery: 20   # percent
+          cameras:          # optional; leave out to use the main cameras list
+            - { entity: camera.front_door, name: Front door }
+          sensors:
+            - { entity: binary_sensor.front_door, name: Front door, battery: sensor.front_door_battery, alarms: [binary_sensor.front_door_tamper] }
+            - { entity: binary_sensor.hall_smoke, name: Hall smoke, battery: sensor.hall_smoke_battery }
+            - { entity: event.smoke_alarm, name: Smoke alarm, type: smoke }
+            - { entity: binary_sensor.water_heater_leak, name: Water heater, quiet: true }
+```
+
+| Option | What it does |
+|---|---|
+| `battery` | Battery level sensor to show on the tile |
+| `alarms` | Extra entities, such as tamper or CO, that put this tile into alarm |
+| `quiet: true` | No tile; appears only in the alert bar |
+| `type` | Wording and severity when the entity has no device class: `smoke`, `carbon_monoxide`, `gas`, `moisture`, `glass`, `tamper`, `problem`, `door`, `window`, `motion`, `occupancy` |
+| `minutes` | For `event` entities, how long an event counts as active (default 10) |
+
+Motion and occupancy are shown but never count as alerts. Offline sensors do.
+
+### Rooms tab
+
+Add `rooms` to show a button for each room. Tap one to see everything in it.
+
+```yaml
+        rooms:
+          - name: Bedroom
+            icon: mdi:bed
+            temperature: sensor.bedroom_temperature      # optional, shown on the button
+            occupancy: binary_sensor.bedroom_occupancy   # optional, shown on the button
+            items:
+              - { entity: light.bedroom, name: Lamp }
+              - { entity: fan.bedroom, name: Fan }
+              - { entity: sensor.bedroom_temperature, name: Temperature }
+```
+
+Items can be lights, fans, switches, humidifiers, locks, covers, thermostats, media players, sensors, binary sensors or events. `battery`, `alarms` and `type` work here too.
 
 ### Options
 
