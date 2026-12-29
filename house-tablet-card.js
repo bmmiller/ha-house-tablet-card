@@ -2,7 +2,7 @@
  * Everything shown is set in the dashboard YAML; you should not need to edit this file.
  * The PIN is never stored or checked here. It is sent to Home Assistant, which checks it. */
 (() => {
-  const VERSION = "2026.12.5";
+  const VERSION = "2026.12.6";
 
   const esc = (v) =>
     String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -219,6 +219,7 @@
   .clock{touch-action:none;user-select:none;-webkit-user-select:none}
   .clock small{font-size:22px;font-weight:500;margin-left:6px}
   .sub{color:var(--dim)} .top .r{margin-left:auto;display:flex;align-items:center;gap:12px;text-align:right}
+  .top button.r{border-radius:14px;padding:4px 8px;margin-right:-8px}
   .top .r b{font-size:34px;line-height:1.1} .top .r ha-icon{--mdc-icon-size:44px}
   .body{flex:1;min-height:0;overflow:hidden;padding:4px 24px 8px;display:flex;flex-direction:column;gap:12px}
   .body>*{flex:none}
@@ -281,6 +282,20 @@
   .cam img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
   .cam span{position:absolute;left:0;right:0;bottom:0;padding:26px 16px 12px;font-size:20px;font-weight:600;
     background:linear-gradient(transparent,rgba(0,0,0,.8))}
+  .root.wxon{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+  .wx{display:flex;flex-direction:column;gap:14px;padding:16px 24px 20px;min-width:0;min-height:0}
+  .wx .wh{display:flex;align-items:center;gap:22px;flex:none} .wx .wh .cur{display:flex;align-items:center;gap:14px;min-width:0} .wx .wh .cur ha-icon{--mdc-icon-size:64px}
+  .wx .wh .cur strong{font-size:60px;line-height:1} .wx .wh .cur b{font-size:26px;display:block;line-height:1.15} .wx .clock{margin-left:auto}
+  .wx .bk{height:72px;padding:0 26px 0 18px;border-radius:var(--r);background:var(--ink);color:#12181d;font-size:22px;font-weight:700;display:flex;align-items:center;gap:8px;flex:none}
+  .wx .bk ha-icon{--mdc-icon-size:34px}
+  .wx .pan{background:var(--tile);border-radius:var(--r);padding:14px 8px;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));flex:none;min-height:0}
+  .skyon .wx .pan{background:rgba(20,26,32,.8)} .skyon .wx .wh{text-shadow:0 1px 5px rgba(0,0,0,.65)} .skyon .wx .bk{text-shadow:none} .skyon .wx .wh .sub{color:#eef3f7}
+  .wx .pan>div{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;min-height:0;text-align:center;white-space:nowrap}
+  .wx .pan b{font-size:21px;font-weight:600} .wx .pan .sub{font-size:16px} .wx .wet{font-size:16px;color:#8cc8ff;min-height:20px}
+  .wx .pan ha-icon{--mdc-icon-size:34px} .wx .days{flex:1} .wx .days b{font-size:23px}
+  .wx .rng{flex:1;min-height:24px;width:10px;border-radius:5px;background:rgba(255,255,255,.13);position:relative}
+  .wx .rng i{position:absolute;left:0;right:0;border-radius:5px;background:linear-gradient(#ffb95e,#7fbcff);min-height:10px}
+  .wx .msg{flex:1;display:flex;align-items:center;justify-content:center;font-size:22px}
   .ring{position:absolute;inset:0;z-index:2;background:var(--bg);display:flex;flex-direction:column;gap:12px;padding:16px 24px}
   .ring .rh{display:flex;align-items:center;gap:14px;flex:none} .ring .rh>ha-icon{--mdc-icon-size:40px;color:var(--lit)} .ring .rh b{font-size:28px;line-height:1.1;display:block}
   .ring .vid{flex:1;min-height:0;position:relative;border-radius:var(--r);overflow:hidden;background:#000}
@@ -378,6 +393,7 @@
       this._menus = false;
       this._setFull(false);
       this._closeRing();
+      this._closeWx();
     }
 
     /* fullscreen: true hides Home Assistant's sidebar and top bar while this card is showing.
@@ -421,7 +437,8 @@
     _tick() {
       const now = Date.now();
       if (this._pin && now - this._lastTouch > 20000) this._pin = "";
-      if (this._tab !== "home" && now - this._lastTouch > 120000) {
+      if ((this._tab !== "home" || this._wx) && now - this._lastTouch > 120000) {
+        this._closeWx();
         this._tab = "home";
         this._room = null;
         this._page = {};
@@ -494,6 +511,8 @@
           this._pin = "";
           this._msg = "";
         }
+        // The alarm panel comes back whenever it needs someone.
+        if (["arming", "pending", "triggered"].includes(st)) this._closeWx();
         if (st === "arming") this._armingAt = Date.now();
         else this._needPin = false;
         // Never leave the keypad waiting on a cancel once the alarm is armed or going off.
@@ -538,6 +557,86 @@
       clearTimeout(this._hold);
       this._hold = null;
     }
+    /* ---------- forecast page ---------- */
+    _openWx() {
+      const id = this._c.weather;
+      if (this._wx || ["pending", "triggered"].includes(this._s(this._c.alarm.entity)?.state)) return;
+      const has = this._s(id)?.attributes.supported_features || 0; // 1 daily, 2 hourly, 4 day and night
+      const types = [has & 1 ? "daily" : has & 4 && "twice_daily", has & 2 && "hourly"].filter(Boolean);
+      if (!types.length || !this._h.connection) return this._more(id);
+      const wx = (this._wx = { subs: [], failed: 0, types });
+      this._fc ||= {};
+      for (const type of types)
+        wx.subs.push(
+          this._h.connection
+            .subscribeMessage((m) => {
+              this._fc[type === "hourly" ? "hourly" : "daily"] = type === "twice_daily" ? this._pairDays(m.forecast || []) : m.forecast || [];
+              if (this._wx === wx) this._draw();
+            }, { type: "weather/subscribe_forecast", entity_id: id, forecast_type: type })
+            .catch(() => {
+              wx.failed++;
+              if (this._wx === wx) this._draw();
+            })
+        );
+    }
+    _closeWx() {
+      const wx = this._wx;
+      this._wx = null;
+      wx?.subs.forEach((p) => p.then((stop) => stop?.()).catch(() => {}));
+    }
+    /* Join separate day and night forecasts into one entry per day. */
+    _pairDays(list) {
+      const out = [];
+      for (const f of list) {
+        const last = out[out.length - 1];
+        if (f.is_daytime === false && last && last.templow == null) last.templow = f.temperature;
+        else out.push(f.is_daytime === false ? { ...f, templow: f.temperature } : { ...f });
+      }
+      return out;
+    }
+    _wxPage() {
+      const s = this._s(this._c.weather);
+      const a = s?.attributes || {};
+      const W = (c) => WEATHER[c] || ["", "mdi:thermometer"];
+      const wide = this.clientWidth || 1000;
+      const deg = (n) => (n == null ? "\u2013" : `${Math.round(n)}\u00b0`);
+      const wet = (f) => (f.precipitation_probability >= 5 ? `${Math.round(f.precipitation_probability)}%` : "");
+      const clock = (t) => new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+      const sun = this._s("sun.sun")?.attributes || {};
+      const dir = typeof a.wind_bearing === "number" ? ` ${["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(a.wind_bearing / 45) % 8]}` : "";
+      const facts = [
+        a.humidity != null && ["Humidity", `${Math.round(a.humidity)}%`],
+        a.wind_speed != null && ["Wind", `${Math.round(a.wind_speed)} ${a.wind_speed_unit || ""}${dir}`],
+        a.uv_index != null && ["UV index", Math.round(a.uv_index)],
+        a.visibility != null && ["Visibility", `${Math.round(a.visibility)} ${a.visibility_unit || ""}`],
+        sun.next_rising && ["Sunrise", clock(sun.next_rising)],
+        sun.next_setting && ["Sunset", clock(sun.next_setting)],
+      ].filter(Boolean);
+      const now = Date.now();
+      const today = new Date().toDateString();
+      const hours = (this._fc.hourly || []).filter((f) => Date.parse(f.datetime) > now - 3600000).slice(0, Math.min(14, Math.floor(wide / 88)));
+      const midnight = new Date().setHours(0, 0, 0, 0);
+      const days = (this._fc.daily || []).filter((f) => Date.parse(f.datetime) >= midnight).slice(0, Math.min(10, Math.floor(wide / 108)));
+      const temps = days.flatMap((f) => [f.temperature, f.templow]).filter((n) => n != null);
+      const hi = Math.max(...temps);
+      const span = Math.max(1, hi - Math.min(...temps));
+      const pan = (cls, list) => (list.length ? `<div class="pan ${cls}" data-key="${cls}" style="--n:${list.length}">${list.join("")}</div>` : "");
+      const [name, icon] = W(s?.state);
+      const loaded = hours.length || days.length;
+      return `<section class="wx" data-key="wx"><div class="wh"><button class="bk" data-act="wxback"><ha-icon data-leaf icon="mdi:chevron-left"></ha-icon><span>Back</span></button>
+        <div class="cur"><ha-icon data-leaf icon="${icon}"></ha-icon><strong>${deg(a.temperature)}</strong><div><b>${name}</b>${a.apparent_temperature != null ? `<span class="sub">Feels like ${deg(a.apparent_temperature)}</span>` : ""}</div></div>
+        <div class="clock">${clock(now).replace(/\s?([AP]M)/, "<small>$1</small>")}</div></div>` +
+        pan("facts", facts.map(([k, v]) => `<div><span class="sub">${k}</span><b>${esc(String(v))}</b></div>`)) +
+        pan("hours", hours.map((f) => `<div><span class="sub">${Date.parse(f.datetime) <= now ? "Now" : new Date(f.datetime).toLocaleTimeString("en-US", { hour: "numeric" })}</span><ha-icon data-leaf icon="${W(f.condition)[1]}"></ha-icon><b>${deg(f.temperature)}</b><span class="wet">${wet(f)}</span></div>`)) +
+        pan("days", days.map((f) => {
+          const d = new Date(f.datetime);
+          const low = f.templow ?? f.temperature;
+          return `<div><b>${d.toDateString() === today ? "Today" : d.toLocaleDateString("en-US", { weekday: "short" })}</b><ha-icon data-leaf icon="${W(f.condition)[1]}"></ha-icon><span class="wet">${wet(f)}</span><b>${deg(f.temperature)}</b><div class="rng"><i style="top:${(((hi - f.temperature) / span) * 100).toFixed(1)}%;bottom:${(100 - ((hi - low) / span) * 100).toFixed(1)}%"></i></div><span class="sub">${deg(f.templow)}</span></div>`;
+        })) +
+        (loaded ? "" : `<div class="msg">${this._wx.failed >= this._wx.types.length ? "The forecast couldn't be loaded." : "Loading the forecast\u2026"}</div>`) +
+        "</section>";
+    }
+
     /* ---------- doorbell ---------- */
     _watchBell() {
       const d = this._c?.doorbell;
@@ -552,6 +651,7 @@
       if (event ? age < (old ? 120000 : 30000) : s.state === "on" && old) this._openRing();
     }
     _openRing() {
+      this._closeWx();
       this._ring = {
         at: Date.now(),
         touched: 0,
@@ -644,6 +744,7 @@
       const t = e.composedPath()[0];
       if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
       if (/^\d$/.test(e.key)) {
+        this._closeWx();
         this._needPin = true; // typing a PIN while arming brings up the keypad
         this._digit(e.key);
       }
@@ -707,6 +808,8 @@
         humpower: () => this._call("humidifier", this._s(v)?.state === "on" ? "turn_off" : "turn_on", { entity_id: v }).catch(() => {}),
         more: () => this._more(v),
         ringclose: () => this._closeRing(),
+        forecast: () => this._openWx(),
+        wxback: () => this._closeWx(),
         reply: () => this._reply(Number(v)),
         ringsound: () => (this._ring.sound = !this._ring.sound),
         alloff: () => {
@@ -802,7 +905,9 @@
       if (!this._h || !this._c) return;
       const urgent = this._c.security_tab ? this._alerts().filter((x) => x.level > 1).length : 0;
       const t = document.createElement("template");
-      t.innerHTML =
+      this._root.classList.toggle("wxon", !!this._wx);
+      this._sky.style.inset = this._wx ? "0" : ""; // the sky covers the alarm side too while the forecast is open
+      t.innerHTML = this._wx ? this._wxPage() :
         this._alarm() +
         `<main class="main">${this._top()}<div class="body" data-key="${this._tab}${this._room ?? ""}">${this[`_t_${this._tab}`]()}</div>
         <nav class="nav">${this._tabs().map(([k, n, i]) =>
@@ -813,6 +918,7 @@
       this._ringLive();
       // Nothing scrolls: every tab is laid out for the space it really has.
       const body = this._root.querySelector(".body");
+      if (!body) return; // the forecast page sizes itself
       const w = body.clientWidth - 48;
       const h = body.clientHeight - 12;
       if (!again && w > 0 && h > 0 && (Math.abs(w - this._w) > 1 || Math.abs(h - this._ht) > 1)) {
@@ -825,7 +931,7 @@
     /* Animated sky behind the Home tab. It is rebuilt only when the weather or day/night changes. */
     _weather() {
       const w = this._s(this._c.weather)?.state;
-      const x = this._c.weather_background !== false && this._tab === "home" && SKY[w];
+      const x = this._c.weather_background !== false && (this._tab === "home" || this._wx) && SKY[w];
       this._root.classList.toggle("skyon", !!x);
       if (!x) this._root.classList.remove("skynight");
       this._sky.hidden = !x; // hidden elements don't animate, so other tabs cost nothing
@@ -956,7 +1062,7 @@
       return `<header class="top"><div class="clock">${time}<small>${ap || ""}</small></div>
         <div><div>${d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</div>
         ${people.length ? `<div class="sub">${home.length ? `Home: ${esc(home.join(", "))}` : "Nobody home"}</div>` : ""}</div>
-        ${w && !DEAD.includes(w.state) ? `<div class="r"><ha-icon data-leaf icon="${wi}"></ha-icon><div><b>${Math.round(w.attributes.temperature)}\u00b0</b><div class="sub">${wn}${feels != null ? `, feels ${Math.round(feels)}\u00b0` : ""}</div></div></div>` : ""}</header>`;
+        ${w && !DEAD.includes(w.state) ? `<button class="r" data-act="forecast" aria-label="Show the forecast"><ha-icon data-leaf icon="${wi}"></ha-icon><div><b>${Math.round(w.attributes.temperature)}\u00b0</b><div class="sub">${wn}${feels != null ? `, feels ${Math.round(feels)}\u00b0` : ""}</div></div></button>` : ""}</header>`;
     }
 
     _light(it, room) {

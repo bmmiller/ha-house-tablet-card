@@ -11,6 +11,8 @@ Everything is set in the dashboard YAML, so there is no need to edit the JavaScr
 | ![Security tab with a low battery alert](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/security.png) | ![Rooms tab](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/rooms.png) | ![Lights tab](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/lights.png) |
 | **Climate** | **Keypad while armed** | **Doorbell popup** |
 | ![Climate tab with humidity controls](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/climate.png) | ![PIN keypad](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/keypad.png) | ![Doorbell popup with quick replies](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/doorbell.png) |
+| **Forecast** | **One room** | **Cameras** |
+| ![Full-screen forecast](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/forecast.png) | ![One room](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/room.png) | ![Cameras tab](https://raw.githubusercontent.com/bmmiller/ha-house-tablet-card/main/images/cameras.png) |
 
 Screenshots use sample data.
 
@@ -114,6 +116,10 @@ The popup covers the right side only, so the alarm panel stays usable. Browsers 
 With `weather` set, the Home tab shows an animated sky that follows the current conditions: sun, clouds, rain, snow, hail, fog, wind, lightning, or stars and a moon. Day and night come from `sun.sun`. The animation runs only while the Home tab is showing, and stays still on devices set to reduce motion.
 
 To turn it off, add `weather_background: false` next to `weather`.
+
+### Forecast
+
+Tap the weather in the top corner for a full-screen forecast with current conditions, the next hours and the coming days. **Back** returns to the tab you were on. The alarm panel is hidden while the forecast is open, and comes back by itself if the alarm starts arming, needs a PIN or goes off, or if someone rings the doorbell. It shows whatever hourly and daily forecasts your `weather` entity provides.
 
 ### Security tab
 
