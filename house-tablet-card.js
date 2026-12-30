@@ -1657,6 +1657,27 @@
       const d = this._c.doorbell;
       this._call("tts", "speak", { entity_id: d.tts, media_player_entity_id: d.speaker, message: r.message }).catch(() => {}).then(done);
     }
+    /* Live talk happens in the doorbell's own Android app. Each browser has its own way to open one. */
+    _talkApp() {
+      const app = this._c.doorbell.talk_app;
+      return typeof app === "string" && /^\w+(\.\w+)+$/.test(app) ? app : "";
+    }
+    _openTalk() {
+      const app = this._talkApp();
+      if (!app || !this._ring) return;
+      this._ring.sound = false; // or the doorbell would be heard twice, and echo
+      this._ring.touched = Date.now();
+      if (window.fully?.startApplication) window.fully.startApplication(app);
+      else if (window.externalApp || window.externalAppV2) this._goTo(`app://${app}`);
+      else this._goTo(`intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=${app};end`);
+      clearTimeout(this._talkT);
+      this._talkT = setTimeout(() => {
+        if (document.visibilityState === "visible" && document.hasFocus()) this._say("The app didn't open. Check that it's installed and that this browser may open other apps.");
+      }, 4000);
+    }
+    _goTo(url) {
+      window.location.href = url;
+    }
     _closeRing() {
       this._ring = null;
       this._player?.remove(); // also ends the video stream
@@ -1686,7 +1707,7 @@
       return `<section class="ring" data-key="ring" role="dialog" aria-label="Doorbell"><div class="rh"><ha-icon data-leaf icon="mdi:doorbell"></ha-icon><div><b>Someone is at the door</b><span class="sub">${esc(d.name || "Front door")}, ${at}</span></div></div>
         <div class="vid">${url ? `<img alt="" src="${esc(url)}&t=${this._camTick}">` : ""}<div class="live" data-leaf></div></div>
         ${rs.length ? `<div class="rq" style="--n:${cols}">${rs.map((r, i) => `<button data-act="reply" data-v="${i}" class="${say === i ? "on" : ""}" ${say != null ? "disabled" : ""}>${say === i ? "Speaking\u2026" : esc(r.name)}</button>`).join("")}</div>` : ""}
-        <div class="rb"><button data-act="ringsound" class="${on ? "on" : ""}" aria-pressed="${on}"><ha-icon data-leaf icon="${on ? "mdi:volume-high" : "mdi:volume-off"}"></ha-icon><span>${on ? "Sound on" : "Turn sound on"}</span></button><button data-act="ringclose"><ha-icon data-leaf icon="mdi:close"></ha-icon><span>Close</span></button></div></section>`;
+        <div class="rb">${this._talkApp() ? `<button data-act="ringtalk"><ha-icon data-leaf icon="mdi:microphone-message"></ha-icon><span>Talk</span></button>` : ""}<button data-act="ringsound" class="${on ? "on" : ""}" aria-pressed="${on}"><ha-icon data-leaf icon="${on ? "mdi:volume-high" : "mdi:volume-off"}"></ha-icon><span>${on ? "Sound on" : "Turn sound on"}</span></button><button data-act="ringclose"><ha-icon data-leaf icon="mdi:close"></ha-icon><span>Close</span></button></div></section>`;
     }
     /* Put the live player over the snapshot, once, and keep it up to date. */
     _ringLive() {
@@ -1844,6 +1865,7 @@
         calev: () => (this._cal.detail = this._calShown[Number(v)]),
         calclose: () => (this._cal.detail = null),
         reply: () => this._reply(Number(v)),
+        ringtalk: () => this._openTalk(),
         ringsound: () => (this._ring.sound = !this._ring.sound),
         alloff: () => {
           if (this._confirm("alloff"))

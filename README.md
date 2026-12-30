@@ -124,6 +124,7 @@ Add `doorbell` to show live video, with sound, when someone rings.
           camera: camera.front_door
           name: Front door
           seconds: 60   # how long it stays open after the ring or the last touch
+          talk_app: com.ubnt.unifi.protect   # optional, Android: adds a Talk button that opens this app
           # Optional quick replies, spoken by the doorbell
           speaker: media_player.front_door_speaker
           tts: tts.home_assistant_cloud
@@ -132,7 +133,11 @@ Add `doorbell` to show live video, with sound, when someone rings.
             - { name: Leave package, message: "Please leave the package by the door. Thank you!" }
 ```
 
-The popup never covers the PIN keypad. Browsers block sound until the page has been touched once since it loaded; until then the popup opens muted with a **Turn sound on** button. The card can't wake a tablet whose screen is off. Live talk is not supported, but tapping a quick reply speaks it through the doorbell.
+The popup never covers the PIN keypad. Browsers block sound until the page has been touched once since it loaded; until then the popup opens muted with a **Turn sound on** button. The card can't wake a tablet whose screen is off. Tapping a quick reply speaks it through the doorbell.
+
+The card can't carry a live conversation itself. With `talk_app`, the popup gets a **Talk** button that opens your doorbell's own Android app, where you can talk. Give the app's package name, such as `com.ubnt.unifi.protect` for UniFi Protect. It opens the app, not a particular camera. The popup mutes itself so you don't hear the doorbell twice.
+
+In Fully Kiosk Browser, turn on **Web Content > Open Other URL Schemes** first. If you use its Kiosk Mode, also add the app to **Kiosk Mode > App Whitelist**. **Regain Focus After Idle Time** brings the dashboard back afterward.
 
 ### Weather background
 
