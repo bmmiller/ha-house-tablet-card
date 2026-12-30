@@ -404,6 +404,9 @@
   .top .calb{width:56px;height:56px;border-radius:14px;background:var(--tile);display:flex;align-items:center;justify-content:center;margin-left:-10px;flex:none}
   .skyon .top .calb{background:rgba(20,26,32,.6)}
   .cal{display:grid;grid-template-columns:clamp(210px,22%,290px) minmax(0,1fr);min-width:0;min-height:0;background:var(--bg);position:relative}
+  .cal.solo{grid-template-columns:minmax(0,1fr)}
+  .cal .drw{position:absolute;inset:0;z-index:2;display:flex} .cal .drw .side{position:relative;width:clamp(260px,30%,340px);box-shadow:0 0 30px rgba(0,0,0,.6)}
+  .cal .drw .shut{position:absolute;inset:0;background:rgba(0,0,0,.45);border-radius:0}
   .cal .side{background:#171d23;padding:14px 12px;display:flex;flex-direction:column;gap:4px;min-height:0;min-width:0}
   .cal .bk{margin-bottom:6px;height:60px;border-radius:var(--r);background:var(--ink);color:#12181d;font-size:20px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;flex:none}
   .cal .side .cl{height:38px;border-radius:10px;display:flex;align-items:center;gap:10px;padding:0 8px;font-size:16px;flex:none;min-width:0}
@@ -415,8 +418,9 @@
   .cal .pg{display:grid;grid-template-columns:52px 1fr 52px;align-items:center;text-align:center;font-size:15px;flex:none} .cal .pg button{display:flex;align-items:center;justify-content:center}
   .cal .cm{display:flex;flex-direction:column;padding:14px 16px;gap:10px;min-width:0;min-height:0}
   .cal .ch{display:flex;align-items:center;gap:10px;height:60px;flex:none} .cal .ch b{font-size:26px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .cal .ch.slim{flex-wrap:wrap;height:100px;gap:6px 8px;align-content:space-between} .cal .ch.slim b{flex:1 0 100%} .cal .ch.slim .seg{margin-left:auto}
-  .cal .ch button{height:52px;border-radius:14px;background:var(--tile);font-size:17px;font-weight:600;padding:0 14px;display:flex;align-items:center;justify-content:center;flex:none}
+  .cal .ch.slim{flex-wrap:wrap;height:112px;gap:8px;align-content:space-between} .cal .ch.slim b{flex:1 0 calc(100% - 200px)} .cal .ch.slim .seg{margin-left:auto}
+  .cal .ch button{gap:6px;height:52px;border-radius:14px;background:var(--tile);font-size:17px;font-weight:600;padding:0 14px;display:flex;align-items:center;justify-content:center;flex:none}
+  .cal .ch .back{background:var(--ink);color:#12181d;font-weight:700;padding:0 18px 0 10px}
   .cal .seg{display:flex;background:var(--tile);border-radius:14px;flex:none} .cal .seg button{background:none;color:var(--dim)} .cal .seg button.sel{background:var(--ink);color:#12181d}
   .cal .err{font-size:15px;color:var(--bad);flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .cal .dow{display:grid;grid-template-columns:44px repeat(7,minmax(0,1fr));gap:4px;height:20px;flex:none;font-size:15px;color:var(--dim);text-align:center}
@@ -613,6 +617,7 @@
         this._room = null;
         this._page = {};
       }
+      if (this._cal?.side && now - this._lastTouch > 20000) this._cal.side = false;
       if (this._pinAsk && !this._pinAsk.busy && now - this._lastTouch > 30000) this._pinAsk = null;
       if (this._sure && now > this._sure.until) this._sure = null;
       if (this._ring && now - Math.max(this._ring.at, this._ring.touched) > (this._c.doorbell?.seconds || 60) * 1000) this._closeRing();
@@ -836,7 +841,7 @@
     _openCal() {
       if (["pending", "triggered"].includes(this._s(this._c.alarm.entity)?.state)) return;
       this._closePage();
-      const cal = (this._cal = { view: "month", date: addDays(new Date(), 0), page: 0, detail: null });
+      const cal = (this._cal = { view: "month", date: addDays(new Date(), 0), page: 0, side: false, detail: null });
       this._calEvents ||= new Map();
       let local = [];
       try {
@@ -943,7 +948,7 @@
       const { view, date, detail } = this._cal;
       const W = this.clientWidth || 1000;
       const slim = W < 960;
-      const H = (this.clientHeight || 700) - (slim ? 40 : 0);
+      const H = (this.clientHeight || 700) - (slim ? 52 : 0);
       const cals = this._calList();
       const on = cals.filter((c) => !this._calHidden.has(c.id));
       const days = this._calDays();
@@ -966,22 +971,24 @@
       const per = Math.max(3, Math.floor((H - 28 - 66 - 48 - 52 - 12) / 42));
       const pages = Math.ceil(cals.length / per);
       const page = (this._cal.page = Math.min(Math.max(0, this._cal.page), Math.max(0, pages - 1)));
-      const side = `<div class="side"><button class="bk" data-act="wxback"><ha-icon data-leaf icon="mdi:chevron-left"></ha-icon><span>Back</span></button>
+      // The list of calendars opens over the calendar and closes again by itself.
+      const side = !this._cal.side ? "" : `<div class="drw" data-key="drw"><button class="shut" data-act="calside" aria-label="Close the list of calendars"></button><div class="side"><button class="bk" data-act="calside"><ha-icon data-leaf icon="mdi:chevron-left"></ha-icon><span>Close</span></button>
         ${cals.slice(page * per, page * per + per).map((c) => {
           const off = this._calHidden.has(c.id);
           return `<button class="cl ${off ? "no" : ""}" data-key="${c.id}" data-act="caltog" data-v="${c.id}" role="checkbox" aria-checked="${!off}" style="--c:${esc(c.color)}"><i style="color:${inkOn(c.color)}">${off ? "" : `<ha-icon data-leaf icon="mdi:check"></ha-icon>`}</i><span>${esc(c.name)}</span></button>`;
         }).join("")}<div class="sp"></div>
         ${pages > 1 ? `<div class="pg"><button data-act="calpage" data-v="-1" aria-label="Previous calendars" ${page ? "" : "disabled"}><ha-icon data-leaf icon="mdi:chevron-up"></ha-icon></button><span>${page + 1} of ${pages}</span><button data-act="calpage" data-v="1" aria-label="More calendars" ${page < pages - 1 ? "" : "disabled"}><ha-icon data-leaf icon="mdi:chevron-down"></ha-icon></button></div>` : ""}
-        <div class="two"><button data-act="calall" data-v="all">All</button><button data-act="calall" data-v="none">None</button></div></div>`;
+        <div class="two"><button data-act="calall" data-v="all">All</button><button data-act="calall" data-v="none">None</button></div></div></div>`;
 
       const l = days[days.length - 1];
       const title = view === "month" ? fmt(date, { month: "long", year: "numeric" })
         : view === "day" ? fmt(date, { weekday: W < 1100 ? "short" : "long", month: W < 1100 ? "short" : "long", day: "numeric", year: "numeric" })
         : `${fmt(days[0], { month: "short", day: "numeric" })} \u2013 ${fmt(l, { month: "short", day: "numeric", year: "numeric" })}`;
-      const head = `<div class="ch ${slim ? "slim" : ""}"><b>${title}</b><button data-act="calnav" data-v="-1" aria-label="Previous ${view}"><ha-icon data-leaf icon="mdi:chevron-left"></ha-icon></button><button data-act="calnow">Today</button><button data-act="calnav" data-v="1" aria-label="Next ${view}"><ha-icon data-leaf icon="mdi:chevron-right"></ha-icon></button>
+      const head = `<div class="ch ${slim ? "slim" : ""}"><button class="back" data-act="wxback"><ha-icon data-leaf icon="mdi:chevron-left"></ha-icon><span>Back</span></button><button data-act="calside" aria-label="Choose calendars" aria-expanded="${!!this._cal.side}"><ha-icon data-leaf icon="mdi:format-list-checkbox"></ha-icon>${W < 1200 ? "" : "<span>Calendars</span>"}</button><b>${title}</b><button data-act="calnav" data-v="-1" aria-label="Previous ${view}"><ha-icon data-leaf icon="mdi:chevron-left"></ha-icon></button><button data-act="calnow">Today</button><button data-act="calnav" data-v="1" aria-label="Next ${view}"><ha-icon data-leaf icon="mdi:chevron-right"></ha-icon></button>
         <div class="seg">${["month", "week", "day"].map((x) => `<button data-act="calview" data-v="${x}" class="${x === view ? "sel" : ""}">${x[0].toUpperCase() + x.slice(1)}</button>`).join("")}</div></div>`;
       const note = data.failed.length ? `<div class="err" data-key="err">Couldn't load: ${esc(data.failed.join(", "))}</div>`
-        : data.loading ? `<div class="err" data-key="err" style="color:var(--dim)">Loading events\u2026</div>` : "";
+        : data.loading ? `<div class="err" data-key="err" style="color:var(--dim)">Loading events\u2026</div>`
+        : !on.length ? `<div class="err" data-key="err" style="color:var(--dim)">No calendars are turned on. Tap the list button at the top to choose some.</div>` : "";
 
       let body;
       if (view === "month") {
@@ -1051,7 +1058,7 @@
         box = `<div class="dim" data-key="det"><div class="det" role="dialog" aria-label="Event"><h3>${esc(detail.title)}</h3><div>${when}</div>${detail.loc ? `<div class="sub">${esc(detail.loc)}</div>` : ""}${detail.text ? `<p class="sub">${esc(detail.text)}</p>` : ""}
           ${detail.cals.map((c) => `<div class="in" style="--c:${esc(c.color)}"><i></i><span>${esc(c.name)}</span></div>`).join("")}<button data-act="calclose">Close</button></div></div>`;
       }
-      return `<section class="cal" data-key="cal">${side}<div class="cm" data-key="${view}">${head}${note}${body}</div>${box}</section>`;
+      return `<section class="cal solo" data-key="cal"><div class="cm" data-key="${view}">${head}${note}${body}</div>${side}${box}</section>`;
     }
 
     /* ---------- lists page ---------- */
@@ -1609,6 +1616,7 @@
           this._cal.tap = { key, at: now };
           if (last?.key === key && now - last.at < 600) Object.assign(this._cal, { view: b.dataset.d, date: new Date(Number(v)), tap: null });
         },
+        calside: () => (this._cal.side = !this._cal.side),
         calpage: () => (this._cal.page += Number(v)),
         caltog: () => {
           this._calHidden.has(v) ? this._calHidden.delete(v) : this._calHidden.add(v);

@@ -177,7 +177,7 @@ The script keeps the PIN in Home Assistant and only answers yes or no. This stop
 
 Tap the calendar icon next to the date for a full-screen calendar with month, week and day views. It appears when Home Assistant has any calendars. In the month view, double-tap a day to open that day, or double-tap a **Week** button on the left to open that week. In the week view, tap a day's name to open it. Tap an event in the week or day view for its details.
 
-Tick the calendars to show on the left. The choice is saved in your Home Assistant user profile, so it is the same on every device signed in as that user. An event that is on more than one calendar is shown once.
+The calendar uses the whole screen. To pick which calendars to show, tap the list button next to **Back**. The list opens over the calendar and closes when you tap outside it, or by itself after about 20 seconds. The choice is saved in your Home Assistant user profile, so it is the same on every device signed in as that user. An event that is on more than one calendar is shown once.
 
 Each calendar uses the color saved in Home Assistant. The Google Calendar integration copies the color from Google when a calendar is first added, so calendars added before Home Assistant supported this have none. Set a color in the calendar entity's settings, or here:
 
