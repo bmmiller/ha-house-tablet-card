@@ -21,4 +21,10 @@ jobs:
           gh api -H "Accept: application/vnd.github.raw" "repos/$GH_REPO/contents/house-tablet-card.js?ref=$TAG" > card.js
           grep -qF "const VERSION = \"${TAG#v}\";" card.js || { echo "::error::VERSION in house-tablet-card.js is not ${TAG#v}"; exit 1; }
       - name: Publish the release
-        run: gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes
+        run: |
+          # Use release-notes/<tag>.md, or GitHub's own list of changes if there isn't one.
+          if gh api -H "Accept: application/vnd.github.raw" "repos/$GH_REPO/contents/release-notes/$TAG.md?ref=$TAG" > notes.md; then
+            gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notes.md
+          else
+            gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes
+          fi

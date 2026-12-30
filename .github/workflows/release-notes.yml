@@ -1,0 +1,37 @@
+name: Release notes
+
+# Copies release-notes/<tag>.md onto the matching GitHub release when a file changes,
+# and after each release is published. Versions without a release are skipped.
+on:
+  push:
+    branches: [main]
+    paths: ["release-notes/**", ".github/workflows/release-notes.yml"]
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+
+permissions:
+  contents: write
+
+concurrency: release-notes
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Update the notes that differ
+        run: |
+          for name in $(gh api "repos/$GH_REPO/contents/release-notes?ref=main" --jq '.[].name | select(endswith(".md"))'); do
+            tag="${name%.md}"
+            gh api -H "Accept: application/vnd.github.raw" "repos/$GH_REPO/contents/release-notes/$name?ref=main" > new.md
+            if ! gh release view "$tag" --json body --jq .body > old.md 2>/dev/null; then
+              echo "$tag has no release yet"
+            elif [ "$(tr -d '\r' < old.md)" = "$(cat new.md)" ]; then
+              echo "$tag is up to date"
+            else
+              gh release edit "$tag" --notes-file new.md
+            fi
+          done
