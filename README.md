@@ -70,6 +70,9 @@ views:
         favorites:
           - { entity: light.kitchen, name: Kitchen, icon: "mdi:fridge-outline" }
           - { action: all_off, name: All lights off }
+        home_sensors:   # optional readouts on the Home tab
+          - { entity: sensor.bedroom_temperature, name: Upstairs, icon: "mdi:thermometer" }
+          - { entity: sensor.washer_power, name: Washer, icon: "mdi:washing-machine", running_above: 5 }
         lights:
           - room: Downstairs
             items:
@@ -94,6 +97,14 @@ Add `fullscreen: true` to hide Home Assistant's sidebar and top bar while the ca
 To get the menus back, for example to edit the dashboard, hold the clock for one second. They hide again after two minutes without a touch, or when you hold the clock again. The menus stay while you are editing.
 
 This hides Home Assistant's menus, not the browser's or tablet's own bars. Use a kiosk browser or the companion app's full screen setting for those. The sidebar part needs a Home Assistant version with built-in kiosk mode.
+
+### Home tab
+
+Under the lights, the Home tab shows what is coming up on your calendars in the next seven days and what is on your to-do lists. Tap the calendar panel or a list to open it. The events come from the calendars you picked on the calendar page.
+
+Add `home_sensors` for a row of small readouts. Eight fit across an 11-inch tablet. Tap one for its history. With `running_above`, a power sensor shows **Running** or **Off** instead of watts.
+
+On small screens the readouts are left out first, and then the panels become two buttons. Add `home_panels: false` to leave the panels out and put the calendar and list icons back next to the date.
 
 ### Doorbell popup
 
@@ -175,14 +186,14 @@ The script keeps the PIN in Home Assistant and only answers yes or no. This stop
 
 ### Calendar
 
-Tap the calendar icon next to the date for a full-screen calendar with month, week and day views. It appears when Home Assistant has any calendars. In the month view, double-tap a day to open that day, or double-tap a **Week** button on the left to open that week. In the week view, tap a day's name to open it. Tap an event in the week or day view for its details.
+Tap the calendar panel on the Home tab for a full-screen calendar with month, week and day views. It appears when Home Assistant has any calendars. In the month view, double-tap a day to open that day, or double-tap a **Week** button on the left to open that week. In the week view, tap a day's name to open it. Tap an event in the week or day view for its details.
 
 The calendar uses the whole screen. To pick which calendars to show, tap the list button next to **Back**. The list opens over the calendar and closes when you tap outside it, or by itself after about 20 seconds. The choice is saved in your Home Assistant user profile, so it is the same on every device signed in as that user. An event that is on more than one calendar is shown once.
 
 Each calendar uses the color saved in Home Assistant. The Google Calendar integration copies the color from Google when a calendar is first added, so calendars added before Home Assistant supported this have none. Set a color in the calendar entity's settings, or here:
 
 ```yaml
-        calendar:            # optional; use "calendar: false" to hide the icon
+        calendar:            # optional; use "calendar: false" to leave it out
           first_day: sunday
           colors:
             calendar.family: "#0b8043"
@@ -192,7 +203,7 @@ Hidden calendar entities are left out. The calendar is for viewing only.
 
 ### Lists
 
-Tap the list icon next to the calendar icon to see every to-do list in Home Assistant. It appears when there is at least one.
+Tap **Lists** on the Home tab to see every to-do list in Home Assistant, or tap one list to open it. The panel appears when there is at least one.
 
 - **Type** an item and press **Add**. To delete by typing, enter the item's name and press **Delete**. Matching items are outlined as you type.
 - **Speak** by tapping the microphone. Say "add milk", "delete milk" or "check off milk". Name a list to use another one: "add paper towels to the Costco list". Just "milk" adds milk.
@@ -204,7 +215,7 @@ If a name matches more than one item, nothing is deleted and the card asks for t
 Voice uses the speech-to-text of your Home Assistant voice assistant, such as Home Assistant Cloud or Whisper. It needs a secure (https) address and permission to use the tablet's microphone. The microphone is on only while the button is red. The preferred assistant is used if it has speech-to-text, otherwise the first one that does. To choose one, or to hide the icon:
 
 ```yaml
-        lists:               # optional; use "lists: false" to hide the icon
+        lists:               # optional; use "lists: false" to leave them out
           pipeline: 01abc...  # the assistant's ID
 ```
 

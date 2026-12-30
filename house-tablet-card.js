@@ -403,6 +403,17 @@
   .wx .msg{flex:1;display:flex;align-items:center;justify-content:center;font-size:22px}
   .top .calb{width:56px;height:56px;border-radius:14px;background:var(--tile);display:flex;align-items:center;justify-content:center;margin-left:-10px;flex:none}
   .skyon .top .calb{background:rgba(20,26,32,.6)}
+  .chip small{font-size:14px;font-weight:500} button.chip{text-align:left} button.chip b{gap:6px} .chip b span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .grid.row .chip{padding:6px 10px} .grid.row .chip .sub{font-size:14px;line-height:18px} .grid.row .chip b{font-size:17px;line-height:24px;margin-top:2px} .grid.row .chip ha-icon{--mdc-icon-size:22px;flex:none}
+  .chip.run{background:var(--lit)!important;color:var(--lit-ink)} .chip.run .sub{color:#5a4410}
+  .glance{display:grid;gap:12px} .gl{background:var(--tile);border-radius:var(--r);padding:10px 14px;min-width:0;min-height:0;overflow:hidden;display:flex;flex-direction:column;text-align:left}
+  .glance.small .gl{padding:0 14px;justify-content:center} .glance.small .gh{margin:0;height:44px}
+  .skyon .gl{background:rgba(20,26,32,.87)}
+  .gh{display:flex;align-items:center;gap:8px;height:30px;margin-bottom:4px;flex:none;width:100%} .gh b{font-size:18px} .gh ha-icon{--mdc-icon-size:24px} .gh .sub{font-size:15px} .gh .go{margin-left:auto;color:var(--dim)}
+  .ghb{background:none;border-radius:8px;flex:none;width:100%;text-align:left}
+  .up{display:flex;align-items:center;gap:10px;height:28px;font-size:16px;white-space:nowrap;width:100%;flex:none} .up .d{width:88px;flex:none;color:var(--dim)} .up i{width:11px;height:11px;border-radius:50%;background:var(--c);flex:none} .up .a{width:74px;flex:none} .up .n{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+  .li1{display:flex;align-items:center;gap:10px;height:42px;margin-top:6px;border-radius:10px;background:rgba(255,255,255,.07);padding:0 12px;flex:none;width:100%;text-align:left} .li1>span{flex:1;min-width:0}
+  .li1 b,.li1 .sub{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:18px} .li1 b{font-size:15px} .li1 .sub{font-size:14px} .li1 em{font-style:normal;font-weight:700;font-size:17px;flex:none}
   .hum .lim{opacity:.4}
   .cal{display:grid;grid-template-columns:clamp(210px,22%,290px) minmax(0,1fr);min-width:0;min-height:0;background:var(--bg);position:relative}
   .cal.solo{grid-template-columns:minmax(0,1fr)}
@@ -843,6 +854,15 @@
       if (["pending", "triggered"].includes(this._s(this._c.alarm.entity)?.state)) return;
       this._closePage();
       const cal = (this._cal = { view: "month", date: addDays(new Date(), 0), page: 0, side: false, detail: null });
+      this._loadCalPrefs().then(() => {
+        cal.ready = true;
+        if (this._cal === cal) this._draw();
+      });
+    }
+    /* Which calendars are turned on, and their colors. */
+    _loadCalPrefs() {
+      const pref = { ready: this._calPrefs?.ready || !this._h.callWS };
+      this._calPrefs = pref;
       this._calEvents ||= new Map();
       let local = [];
       try {
@@ -851,22 +871,23 @@
       this._calHidden ||= new Set(local);
       this._calTouched = false;
       // The choice is kept in the Home Assistant user's profile, so clearing the browser doesn't lose it.
-      this._h.callWS?.({ type: "frontend/get_user_data", key: CAL_KEY })
+      const chosen = Promise.resolve(this._h.callWS?.({ type: "frontend/get_user_data", key: CAL_KEY }))
         .then((r) => {
           if (Array.isArray(r?.value?.hidden) && !this._calTouched) this._calHidden = new Set(r.value.hidden);
         })
         .catch(() => {})
         .then(() => {
-          cal.ready = true;
-          if (this._cal === cal) this._draw();
+          pref.ready = true;
+          this._draw();
         });
       // The Google integration saves each calendar's color here.
       this._h.callWS?.({ type: "config/entity_registry/get_entries", entity_ids: this._calList().map((c) => c.id) })
         .then((r) => {
           this._calColors = Object.fromEntries(Object.entries(r || {}).map(([id, e]) => [id, e?.options?.calendar?.color]));
-          if (this._cal === cal) this._draw();
+          this._draw();
         })
         .catch(() => {});
+      return chosen;
     }
     _calSave() {
       this._calTouched = true;
@@ -911,7 +932,7 @@
             .then(() => {
               hit.busy = false;
               hit.at = Date.now();
-              if (this._cal) this._draw();
+              this._draw();
             });
         }
         if (hit.busy && !hit.list) out.loading = true;
@@ -1069,7 +1090,7 @@
         .map((id) => ({ id, name: this._s(id).attributes.friendly_name || id, n: Number(this._s(id).state) }))
         .sort((a, b) => a.name.localeCompare(b.name));
     }
-    _openLists() {
+    _openLists(want) {
       if (["pending", "triggered"].includes(this._s(this._c.alarm.entity)?.state)) return;
       this._closePage();
       const all = this._todoLists();
@@ -1078,7 +1099,7 @@
         last = localStorage.getItem(LIST_KEY);
       } catch (_) {}
       this._ls = { page: 0, side: 0, over: {}, pend: [], voice: null, note: null };
-      this._pickList((all.find((l) => l.id === last) || all[0]).id);
+      this._pickList((all.find((l) => l.id === (want || last)) || all[0]).id);
     }
     _pickList(id) {
       const ls = this._ls;
@@ -1593,6 +1614,7 @@
         wxback: () => this._closePage(),
         cal: () => this._openCal(),
         lists: () => this._openLists(),
+        openlist: () => this._openLists(v),
         list: () => {
           this._ls.note = null;
           this._pickList(v);
@@ -2022,11 +2044,12 @@
       const feels = w?.attributes.apparent_temperature;
       const people = (this._c.people || []).filter((p) => this._s(p.entity));
       const home = people.filter((p) => this._s(p.entity).state === "home").map((p) => this._name(p));
+      const panels = this._c.home_panels !== false; // the calendar and lists open from the Home tab instead
       return `<header class="top"><div class="clock">${time}<small>${ap || ""}</small></div>
         <div class="dt"><div>${d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</div>
         ${people.length ? `<div class="sub">${home.length ? `Home: ${esc(home.join(", "))}` : "Nobody home"}</div>` : ""}</div>
-        ${this._c.calendar !== false && this._calList().length ? `<button class="calb" data-act="cal" aria-label="Show the calendar"><ha-icon data-leaf icon="mdi:calendar-month"></ha-icon></button>` : ""}
-        ${this._c.lists !== false && this._todoLists().length ? `<button class="calb" data-act="lists" aria-label="Show the lists"><ha-icon data-leaf icon="mdi:format-list-checks"></ha-icon></button>` : ""}
+        ${!panels && this._hasCal() ? `<button class="calb" data-act="cal" aria-label="Show the calendar"><ha-icon data-leaf icon="mdi:calendar-month"></ha-icon></button>` : ""}
+        ${!panels && this._hasLists() ? `<button class="calb" data-act="lists" aria-label="Show the lists"><ha-icon data-leaf icon="mdi:format-list-checks"></ha-icon></button>` : ""}
         ${w && !DEAD.includes(w.state) ? `<button class="r" data-act="forecast" aria-label="Show the forecast"><ha-icon data-leaf icon="${wi}"></ha-icon><div><b>${Math.round(w.attributes.temperature)}\u00b0</b><div class="sub">${wn}${feels != null && this._w > 760 ? `, feels ${Math.round(feels)}\u00b0` : ""}</div></div></button>` : ""}</header>`;
     }
 
@@ -2134,16 +2157,146 @@
         return `<div class="chip ${(on && !d.motion) || dead ? "bad" : ""}" data-key="${d.entity}"><div class="sub">${esc(this._name(d))}</div><b><ha-icon data-leaf icon="${this._secIcon(d, on)}"></ha-icon>${dead ? "Offline" : on ? y : n}</b></div>`;
       });
       const favs = (c.favorites || []).filter((f) => this._visible(f)).map((f) => (f.action === "all_off" ? this._allOffTile(f) : this._light(f)));
+      const info = (c.home_sensors || []).filter((d) => this._visible(d)).map((d) => this._infoChip(d));
+      const panels = c.home_panels !== false && (this._hasCal() || this._hasLists());
+      const compact = panels || info.length > 0;
       const mc = Math.max(1, Math.min(main.length, Math.floor((this._w + GAP) / 232)));
       const mr = Math.ceil(main.length / mc);
       const cc = Math.max(1, Math.min(chips.length, Math.floor((this._w + GAP) / 132)));
       const cr = Math.ceil(chips.length / cc);
-      const blocks = [main, chips, favs].filter((x) => x.length).length;
-      const chipH = cr * 68 + Math.max(0, cr - 1) * GAP;
-      const free = this._ht - chipH - Math.max(0, blocks - 1) * GAP;
-      const mh = Math.max(66, Math.min(118, (free * (favs.length ? 0.4 : 1) - (mr - 1) * GAP) / mr));
-      return (main.length ? this._box(main, mc, mh) : "") + (chips.length ? this._box(chips, cc, 68) : "") +
-        this._grid("fav", favs, free - (main.length ? mr * mh + (mr - 1) * GAP : 0), { minW: 170 });
+      const ch = compact ? 58 : 68;
+      const rowsH = (n, h) => (n ? n * h + (n - 1) * GAP : 0);
+      if (!compact) {
+        const blocks = [main, chips, favs].filter((x) => x.length).length;
+        const free = this._ht - rowsH(cr, ch) - Math.max(0, blocks - 1) * GAP;
+        const mh = Math.max(66, Math.min(118, (free * (favs.length ? 0.4 : 1) - (mr - 1) * GAP) / mr));
+        return (main.length ? this._box(main, mc, mh) : "") + (chips.length ? this._box(chips, cc, ch) : "") +
+          this._grid("fav", favs, free - (main.length ? rowsH(mr, mh) : 0), { minW: 170 });
+      }
+      const even = (n, min) => {
+        const most = Math.max(1, Math.floor((this._w + GAP) / (min + GAP)));
+        return Math.ceil(n / Math.ceil(n / most)); // the fewest rows, filled evenly
+      };
+      const nc = Math.max(1, Math.min(main.length, Math.floor((this._w + GAP) / 212)));
+      const nr = Math.ceil(main.length / nc);
+      const mh = this._ht < 540 ? 66 : 76;
+      const fc = favs.length ? even(favs.length, 170) : 1;
+      const fr = Math.ceil(favs.length / fc);
+      const top = [rowsH(nr, mh), rowsH(cr, ch)].filter(Boolean).reduce((s, h) => s + h + GAP, 0);
+      // On a small screen the extra readouts go first, then the panels shrink to two buttons.
+      const one = Math.max(1, Math.floor((this._w + GAP) / (88 + GAP)));
+      const sets = info.length > one ? [info, info.slice(0, one), []] : [info, []];
+      const plan = (bar) => {
+        for (const show of sets) {
+          const ic = show.length ? even(show.length, 88) : 1;
+          const rest = this._ht - top - (show.length ? rowsH(Math.ceil(show.length / ic), ch) + GAP : 0);
+          const least = !panels ? 0 : bar ? 48 : 104;
+          if (rest - least - (panels && fr ? GAP : 0) >= rowsH(fr, 62)) return { show, ic, rest, bar };
+        }
+      };
+      const p = plan(false) || (panels && plan(true)) || { show: [], ic: 1, rest: this._ht - top, bar: true };
+      let ph = !panels ? 0 : p.bar ? 48 : 104;
+      let fav = "";
+      if (panels && !p.bar) {
+        const fh = Math.max(62, Math.min(68, (p.rest - 190 - rowsH(fr, 0)) / Math.max(1, fr)));
+        fav = fr ? this._box(favs, fc, fh) : "";
+        ph = p.rest - (fr ? rowsH(fr, fh) + GAP : 0);
+      } else fav = this._grid("fav", favs, p.rest - (ph ? ph + GAP : 0), { minW: 170, maxH: 110 });
+      return (main.length ? this._box(main, nc, mh) : "") + (chips.length ? this._box(chips, cc, ch) : "") + fav +
+        (p.show.length ? this._box(p.show, p.ic, ch) : "") + (panels ? this._homePanels(ph) : "");
+    }
+    _hasCal() {
+      return this._c.calendar !== false && this._calList().length > 0;
+    }
+    _hasLists() {
+      return this._c.lists !== false && this._todoLists().length > 0;
+    }
+    /* A small readout on the Home tab. */
+    _infoChip(d) {
+      const s = this._s(d.entity);
+      const dead = !s || DEAD.includes(s.state);
+      const a = s?.attributes || {};
+      const unit = a.unit_of_measurement || "";
+      const n = parseFloat(s?.state);
+      const isNum = !dead && s.state !== "" && Number.isFinite(Number(s.state));
+      const on = !dead && (d.running_above != null ? n > d.running_above : ["on", "run", "running"].includes(s.state));
+      const word = (x) => esc(x.charAt(0).toUpperCase() + x.slice(1).replace(/_/g, " "));
+      const text = dead ? "Offline" : d.running_above != null || s.state === "run" ? (on ? "Running" : "Off")
+        : !isNum ? word(s.state)
+        : unit.startsWith("\u00b0") ? `${Math.round(n)}\u00b0`
+        : unit === "%" ? `${Math.round(n)}%`
+        : unit === "W" && n >= 1000 ? `${(n / 1000).toFixed(1)} <small>kW</small>`
+        : `${Math.round(n)}${unit ? ` <small>${esc(unit)}</small>` : ""}`;
+      return `<button class="chip ${on ? "run" : ""}" data-key="i-${d.entity}" data-act="more" data-v="${d.entity}"><div class="sub">${esc(this._name(d))}</div><b>${d.icon && text.replace(/<[^>]*>/g, "").length < 7 ? `<ha-icon data-leaf icon="${d.icon}"></ha-icon>` : ""}<span>${text}</span></b></button>`;
+    }
+    /* What is coming up and what is on the lists. Tapping opens the full page. */
+    _homePanels(h) {
+      const cal = this._hasCal();
+      const lists = this._hasLists();
+      const head = (icon, name, note) => `<span class="gh"><ha-icon data-leaf icon="${icon}"></ha-icon><b>${name}</b>${note ? `<span class="sub">${note}</span>` : ""}<ha-icon data-leaf class="go" icon="mdi:chevron-right"></ha-icon></span>`;
+      const small = h < 104;
+      let left = "";
+      if (cal) {
+        let rows = "";
+        if (!small) {
+          const max = Math.max(1, Math.floor((h - 20 - 34) / 28));
+          const { events, loading } = this._soon();
+          const today = addDays(new Date(), 0);
+          let last = "";
+          rows = events.slice(0, max).map((e) => {
+            const d = new Date(Math.max(e.s, +today));
+            const day = +addDays(d, 0) === +today ? "Today" : +addDays(d, 0) === +addDays(today, 1) ? "Tomorrow" : d.toLocaleDateString("en-US", { weekday: "long" });
+            const label = day === last ? "" : day;
+            last = day;
+            const at = e.all || e.s < +today ? "All day" : d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+            return `<span class="up" style="--c:${esc(e.cals[0].color)}"><span class="d">${label}</span><i></i><span class="a">${at}</span><span class="n">${esc(e.title)}</span></span>`;
+          }).join("") || `<span class="sub">${loading ? "Loading events\u2026" : this._calList().every((c) => this._calHidden.has(c.id)) ? "No calendars are turned on." : "Nothing in the next 7 days."}</span>`;
+        }
+        left = `<button class="gl" data-key="gcal" data-act="cal" aria-label="Open the calendar">${head("mdi:calendar-month", "Calendar")}${rows}</button>`;
+      }
+      let right = "";
+      if (lists) {
+        const all = this._todoLists();
+        const fit = Math.max(1, Math.floor((h - 20 - 34 + 6) / 48));
+        const show = small ? [] : all.slice(0, all.length > fit ? fit : all.length);
+        const more = all.length - show.length;
+        right = `<div class="gl" data-key="glist"><button class="ghb" data-act="lists" aria-label="Open the lists">${head("mdi:format-list-checks", "Lists", !small && more ? `${more} more` : "")}</button>${show.map((l) => {
+          const items = this._peek(l.id);
+          const text = DEAD.includes(this._s(l.id).state) ? "Offline" : l.n === 0 ? "Nothing on this list" : items?.length ? items.join(", ") : "";
+          return `<button class="li1" data-key="${l.id}" data-act="openlist" data-v="${l.id}"><span><b>${esc(l.name)}</b><span class="sub">${esc(text)}</span></span>${l.n > 0 ? `<em>${l.n}</em>` : ""}</button>`;
+        }).join("")}</div>`;
+      }
+      return `<div class="glance ${small ? "small" : ""}" data-key="glance" style="height:${Math.floor(h)}px;grid-template-columns:${cal && lists ? "minmax(0,1.2fr) minmax(0,1fr)" : "minmax(0,1fr)"}">${left}${right}</div>`;
+    }
+    /* Events from now through the next seven days, on the calendars picked for the calendar page. */
+    _soon() {
+      if (!this._calPrefs) this._loadCalPrefs();
+      if (!this._calPrefs.ready) return { events: [], loading: true };
+      const today = addDays(new Date(), 0);
+      const on = this._calList().filter((c) => !this._calHidden.has(c.id));
+      const { events, loading } = this._calLoad(on, today, addDays(today, 8));
+      const now = Date.now();
+      const from = (e) => Math.max(e.s, +today);
+      const day = (e) => +addDays(new Date(from(e)), 0);
+      return { loading, events: events.filter((e) => e.e > now).sort((a, b) => day(a) - day(b) || b.all - a.all || from(a) - from(b)) };
+    }
+    /* The open items on a list, read again when the list changes and every five minutes. */
+    _peek(id) {
+      const s = this._s(id);
+      if (!s || DEAD.includes(s.state) || !this._h.callWS) return null;
+      const now = Date.now();
+      const tag = `${s.state}|${s.last_updated}`;
+      const was = (this._peeks ||= {})[id];
+      if (was && (was.busy || (was.tag === tag && now - was.at < 300000))) return was.items;
+      const p = (this._peeks[id] = { tag, at: now, busy: true, items: was?.items });
+      Promise.resolve(this._h.callWS({ type: "todo/item/list", entity_id: id }))
+        .then((x) => (p.items = (x?.items || []).filter((i) => i.status !== "completed").map((i) => i.summary)))
+        .catch(() => {})
+        .then(() => {
+          p.busy = false;
+          this._draw();
+        });
+      return p.items;
     }
 
     /* ---------- security tab ---------- */
