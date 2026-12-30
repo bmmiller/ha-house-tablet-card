@@ -308,6 +308,12 @@
   .pad button.small{font-size:20px}
   .pad button.go{grid-column:1/-1;background:#fff;color:#12181d;font-size:26px;font-weight:700}
 
+  .pill{display:flex;align-items:center;gap:8px;height:52px;padding:0 18px 0 12px;border-radius:26px;font-size:18px;flex:none;text-shadow:none;white-space:nowrap} .pill:not(:has(b)){padding:0 11px}
+  .pill.off,.abar{background:#14503f}.pill.on{background:#1f4a8a}.pill.wait{background:#8a4b00}.pill.none,.abar.none{background:#3a424a}.pill.alert{background:#b3170f;animation:pulse 1s infinite alternate}
+  @media (prefers-reduced-motion:reduce){.pill.alert{animation:none}}
+  .abar{display:grid;grid-template-columns:minmax(0,1.3fr);grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px;flex:none;border-radius:var(--r);padding:10px}
+  .abar .st{display:flex;align-items:center;gap:12px;padding-left:6px;min-width:0} .abar .st ha-icon{--mdc-icon-size:40px} .abar .st>div{min-width:0} .abar .st b{display:block;font-size:22px;line-height:1.15} .abar .st span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:16px;line-height:1.15} .abar .st .warn{color:var(--lit);font-weight:600}
+  .abar button{display:flex;align-items:center;justify-content:center;gap:10px;border-radius:14px;background:rgba(255,255,255,.17);font-size:20px;font-weight:700;padding:0 8px;min-width:0} .abar button.sure{background:#ffd98a;color:#2b1f05;font-size:16px;line-height:1.15}
   .main{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0}
   .top{display:flex;align-items:center;gap:28px;padding:14px 24px 10px}
   .clock{font-size:56px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -334,6 +340,7 @@
   .row .tile.thermo,.slim .tile.thermo{padding:6px 8px;gap:4px} .row .thermo .t strong,.slim .thermo .t strong{font-size:26px}
   .row .thermo button.pm,.slim .thermo button.pm{height:100%;max-height:58px;width:44px} .row .thermo .sub ha-icon,.slim .thermo .sub ha-icon{display:none}
   .slim .tile.thermo{gap:2px} .slim .thermo button.pm{width:40px} .slim .thermo .sub{font-size:14px;letter-spacing:-.2px}
+  .grid.mid .tile>div>.sub{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .grid.mid .tile>div{max-width:100%}
   .tile .line{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%}
   .tile .batt{display:inline-flex;align-items:center;gap:2px;font-size:15px;color:var(--dim);white-space:nowrap;margin-left:auto}
   .batt ha-icon{--mdc-icon-size:20px} .tile .batt.low{color:var(--bad);font-weight:700}
@@ -525,7 +532,7 @@
   @media (max-height:770px){.clock{font-size:44px}.alarm{padding:14px;gap:10px}.state ha-icon{--mdc-icon-size:36px}
     .state b{font-size:25px}.tile{padding:8px 14px;gap:4px}.tile>ha-icon{--mdc-icon-size:30px}
     .nav button{min-height:60px}.nav{padding-bottom:12px}.top{padding-top:10px}.body{gap:11px}}
-  @media (orientation:portrait){.askon .top{padding-right:24px}.root:not(.wxon) .asay{top:calc(max(420px,44%) + 12px)}.root{grid-template-columns:1fr;grid-template-rows:minmax(420px,44%) 1fr}
+  @media (orientation:portrait){.askon:not(.wxon) .top{padding-right:24px}.root:not(.wxon) .asay{top:calc(max(420px,44%) + 12px)}.root{grid-template-columns:1fr;grid-template-rows:minmax(420px,44%) 1fr}
     .arm{grid-template-columns:repeat(3,1fr)}.arm button{flex-direction:column;justify-content:center;font-size:24px;padding:8px;gap:10px;text-align:center}
     .arm button.sure{font-size:20px}.arm button.cancel{grid-column:1/-1}
     .nav button{flex-direction:column;gap:2px;font-size:16px;padding:6px 0}}
@@ -578,6 +585,7 @@
     setConfig(c) {
       if (!c || !c.alarm || !c.alarm.entity) throw new Error("Set alarm.entity in the card configuration");
       this._c = c;
+      if (this._tab === "security" && !c.security_tab) this._tab = "home";
       this._fullscreen();
       this._draw();
     }
@@ -655,7 +663,8 @@
     _tick() {
       const now = Date.now();
       if (this._pin && now - this._lastTouch > 20000) this._pin = "";
-      if ((this._tab !== "home" || this._wx || this._cal || this._ls) && now - this._lastTouch > 120000) {
+      const busy = this._solo() && ["arming", "pending", "triggered"].includes(this._s(this._c?.alarm.entity)?.state); // keep the keypad up
+      if (!busy && (this._tab !== "home" || this._wx || this._cal || this._ls) && now - this._lastTouch > 120000) {
         this._closePage();
         this._tab = "home";
         this._room = null;
@@ -733,7 +742,10 @@
           this._msg = "";
         }
         // The alarm panel comes back whenever it needs someone.
-        if (["arming", "pending", "triggered"].includes(st)) this._closePage();
+        if (["arming", "pending", "triggered"].includes(st)) {
+          this._closePage();
+          this._toAlarm();
+        }
         if (st === "arming") this._armingAt = Date.now();
         else this._needPin = false;
         // Never leave the keypad waiting on a cancel once the alarm is armed or going off.
@@ -1711,6 +1723,7 @@
       if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
       if (/^\d$/.test(e.key)) {
         this._closePage();
+        this._toAlarm();
         this._needPin = true; // typing a PIN while arming brings up the keypad
         this._digit(e.key);
       }
@@ -2068,12 +2081,13 @@
       if (!this._h || !this._c) return;
       const urgent = this._c.security_tab ? this._alerts().filter((x) => x.level > 1).length : 0;
       const t = document.createElement("template");
-      this._root.classList.toggle("wxon", !!(this._wx || this._cal || this._ls));
+      const side = this._hasSide();
+      this._root.classList.toggle("wxon", !!(this._wx || this._cal || this._ls || !side));
       const ask = this._askOn();
       this._root.classList.toggle("askon", ask);
-      this._sky.style.inset = this._wx ? "0" : ""; // the sky covers the alarm side too while the forecast is open
+      this._sky.style.inset = this._wx || !side ? "0" : ""; // the sky covers the alarm side too while the forecast is open
       t.innerHTML = (this._ls ? this._listPage() : this._cal ? this._calPage() : this._wx ? this._wxPage() :
-        this._alarm() +
+        (side ? this._alarm() : "") +
         `<main class="main">${this._top()}<div class="body" data-key="${this._tab}${this._room ?? ""}">${this[`_t_${this._tab}`]()}</div>
         <nav class="nav">${this._tabs().map(([k, n, i]) =>
           `<button data-act="tab" data-v="${k}" class="${k === this._tab ? "sel" : ""}"><ha-icon data-leaf icon="${i}"></ha-icon><span>${n}</span>${k === "security" && urgent ? `<span class="badge" aria-label="${urgent} alerts">${urgent}</span>` : ""}</button>`).join("")}</nav>${this._ring ? this._ringView() : ""}</main>` +
@@ -2139,7 +2153,7 @@
       return best;
     }
     _box(tiles, c, th) {
-      const cls = `${th < 108 ? "row" : ""} ${th < 76 ? "tight" : ""} ${(this._w - GAP * (c - 1)) / c < 235 ? "slim" : ""}`;
+      const cls = `${th < 114 ? "row" : th < 130 ? "mid" : ""} ${th < 76 ? "tight" : ""} ${(this._w - GAP * (c - 1)) / c < 235 ? "slim" : ""}`;
       return `<div class="grid ${cls}" style="grid-template-columns:repeat(${c},minmax(0,1fr));grid-auto-rows:${Math.floor(th)}px">${tiles.join("")}</div>`;
     }
     /* A grid that fills h, split into pages only when the tiles would get too small to use. */
@@ -2174,13 +2188,54 @@
       return gs.map((g) => `<h2>${esc(g.title)}</h2>${this._box(g.tiles, best.c, Math.min(best.th, 150))}`).join("");
     }
 
+    /* With a Security tab the alarm lives there, and every other page gets the full width. */
+    _solo() {
+      return !!this._c.security_tab && !this._c.alarm.side_panel;
+    }
+    /* The panel at the side: always, or only on the Security tab while a PIN or Cancel is needed. */
+    _hasSide() {
+      return !this._solo() || (this._tab === "security" && this._armed(this._s(this._c.alarm.entity)?.state));
+    }
+    _toAlarm() {
+      if (!this._solo() || this._tab === "security") return;
+      this._tab = "security";
+      this._room = null;
+      this._page = {};
+    }
+    _armButtons() {
+      return (this._c.alarm.modes || ["home", "away", "night"]).map((m) => {
+        const sure = this._sure?.key === `arm-${m}`;
+        return `<button data-act="arm" data-v="${m}" class="${sure ? "sure" : ""}"><ha-icon data-leaf icon="${MODES[m][1]}"></ha-icon><span>${
+          sure ? "Tap again to arm with doors open" : `Arm ${MODES[m][0]}`}</span></button>`;
+      }).join("");
+    }
+    /* Why the alarm can't be used, if it can't. */
+    _noAlarm() {
+      const s = this._s(this._c.alarm.entity);
+      return s && !DEAD.includes(s.state) ? "" : s
+        ? "Home Assistant can't reach the alarm right now. Use the UniFi Protect app."
+        : `${esc(this._c.alarm.entity)} doesn't exist yet. Add the alarm YAML and restart Home Assistant.`;
+    }
+    /* The alarm across the top of the Security tab while it is off. */
+    _alarmBar(h) {
+      const why = this._noAlarm();
+      const open = this._openDoors().map((d) => this._name(d));
+      return `<div class="abar ${why ? "none" : ""}" data-key="abar" style="height:${h}px"><div class="st" role="status"><ha-icon data-leaf icon="mdi:shield-${why ? "remove" : "off"}-outline"></ha-icon><div><b>${why ? "Alarm unavailable" : "Disarmed"}</b><span class="${open.length && !why ? "warn" : ""}">${
+        why || (open.length ? `Open: ${esc(open.join(", "))}` : "All doors are closed.")}</span></div></div>${why ? "" : this._armButtons()}</div>`;
+    }
+    /* The alarm's state, next to the date on the other tabs. */
+    _pill() {
+      if (!this._solo() || this._tab === "security") return { html: "", w: 0 };
+      const [label, icon, cls] = this._noAlarm() ? ["Alarm unavailable", "mdi:shield-remove-outline", "none"] : ALARM[this._s(this._c.alarm.entity).state] || ["Alarm on", "mdi:shield", "on"];
+      const bare = this._w < 1000;
+      return { w: bare ? 72 : 82 + label.length * 10.5,
+        html: `<button class="pill ${cls}" data-key="pill" data-act="tab" data-v="security" aria-label="Alarm: ${esc(label)}. Open the Security tab"><ha-icon data-leaf icon="${icon}"></ha-icon>${bare ? "" : `<b>${esc(label)}</b>`}</button>` };
+    }
     _alarm() {
       const a = this._c.alarm;
       const s = this._s(a.entity);
-      if (!s || DEAD.includes(s.state)) {
-        const why = s
-          ? "Home Assistant can't reach the alarm right now. Use the UniFi Protect app."
-          : `${esc(a.entity)} doesn't exist yet. Add the alarm YAML and restart Home Assistant.`;
+      const why = this._noAlarm();
+      if (why) {
         return `<section class="alarm none" data-key="none"><div class="state"><ha-icon data-leaf icon="mdi:shield-remove-outline"></ha-icon><b>Alarm unavailable</b></div><div class="note">${why}</div></section>`;
       }
       const [label, icon, cls] = ALARM[s.state] || [s.state, "mdi:shield", "on"];
@@ -2191,12 +2246,7 @@
         const note = open.length
           ? `<div class="note warn">Open: ${esc(open.join(", "))}</div>`
           : `<div class="note">All doors are closed.</div>`;
-        const modes = a.modes || ["home", "away", "night"];
-        return `<section class="alarm ${cls}" data-key="arm">${head}${note}<div class="arm">${modes.map((m) => {
-          const sure = this._sure?.key === `arm-${m}`;
-          return `<button data-act="arm" data-v="${m}" class="${sure ? "sure" : ""}"><ha-icon data-leaf icon="${MODES[m][1]}"></ha-icon><span>${
-            sure ? "Tap again to arm with doors open" : `Arm ${MODES[m][0]}`}</span></button>`;
-        }).join("")}</div></section>`;
+        return `<section class="alarm ${cls}" data-key="arm">${head}${note}<div class="arm">${this._armButtons()}</div></section>`;
       }
 
       const arming = s.state === "arming";
@@ -2224,10 +2274,12 @@
       const [wn, wi] = (w && WEATHER[w.state]) || ["", "mdi:thermometer"];
       const feels = w?.attributes.apparent_temperature;
       const people = (this._c.people || []).filter((p) => p.always_home || this._s(p.entity));
+      const pill = this._pill();
       const panels = this._c.home_panels !== false; // the calendar and lists open from the Home tab instead
       return `<header class="top"><div class="clock">${time}<small>${ap || ""}</small></div>
         <div class="dt"><div>${d.toLocaleDateString("en-US", { weekday: "long" })}</div><div class="sub">${d.toLocaleDateString("en-US", { month: "long", day: "numeric" })}</div></div>
-        ${people.length ? this._people(people) : ""}
+        ${pill.html}
+        ${people.length ? this._people(people, pill.w) : ""}
         ${!panels && this._hasCal() ? `<button class="calb" data-act="cal" aria-label="Show the calendar"><ha-icon data-leaf icon="mdi:calendar-month"></ha-icon></button>` : ""}
         ${!panels && this._hasLists() ? `<button class="calb" data-act="lists" aria-label="Show the lists"><ha-icon data-leaf icon="mdi:format-list-checks"></ha-icon></button>` : ""}
         ${w && !DEAD.includes(w.state) ? `<button class="r" data-act="forecast" aria-label="Show the forecast"><ha-icon data-leaf icon="${wi}"></ha-icon><div><b>${Math.round(w.attributes.temperature)}\u00b0</b><div class="sub">${wn}${feels != null && this._w > 760 ? `, feels ${Math.round(feels)}\u00b0` : ""}</div></div></button>` : ""}</header>`;
@@ -2326,8 +2378,8 @@
     }
 
     /* One circle per person: in color with a house while home, gray while away. */
-    _people(people) {
-      const room = (this._w - (this._w > 760 ? 590 : 500) - (this._askOn() && this.clientWidth > this.clientHeight ? 48 : 0)) / people.length; // what the clock, date and weather leave
+    _people(people, used) {
+      const room = (this._w - (this._w > 760 ? 590 : 500) - used - (this._askOn() && (!this._hasSide() || this.clientWidth > this.clientHeight) ? 48 : 0)) / people.length; // what the clock, date and weather leave
       const size = room >= 59 ? "" : "bare";
       return `<div class="ppl ${size}" data-key="ppl" style="--pw:${Math.round(Math.max(24, Math.min(42, room)))}px">${people.map((p, i) => {
         const s = p.entity && this._s(p.entity);
@@ -2569,9 +2621,10 @@
         : `<div><ha-icon data-leaf icon="mdi:shield-check"></ha-icon><span>No active alerts</span></div>`;
       const cams = t.cameras || this._c.cameras || [];
       const tiles = (t.sensors || []).filter((d) => !d.quiet).map((d) => this._sensorTile(d));
-      const free = this._ht - 60 - GAP;
-      const camH = cams.length ? Math.round(free * (tiles.length ? 0.4 : 1)) : 0;
-      return `<div class="alerts" role="status">${bar}</div>` +
+      const bar1 = this._solo() && !this._hasSide() ? (this._ht < 540 ? 70 : 84) : 0;
+      const free = this._ht - 60 - GAP - (bar1 ? bar1 + GAP : 0);
+      const camH = cams.length ? Math.round(free * (!tiles.length ? 1 : bar1 && this._ht < 560 ? 0.33 : 0.4)) : 0;
+      return (bar1 ? this._alarmBar(bar1) : "") + `<div class="alerts" role="status">${bar}</div>` +
         this._grid("sec", tiles, free - (camH ? camH + GAP : 0), { minW: 170, ratio: 2.4, maxH: 150 }) +
         (camH ? this._cams(cams, camH) : "");
     }

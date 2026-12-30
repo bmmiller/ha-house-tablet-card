@@ -1,6 +1,6 @@
 # House Tablet Card
 
-A full-screen Home Assistant wall panel for tablets around 11 inches. The alarm stays visible on the left, with large arm buttons and a PIN keypad. Lights, climate, door status, locks, garage doors, cameras, security sensors and rooms are on the right. Nothing scrolls: tiles resize to fit the screen, and very long lists split into pages.
+A full-screen Home Assistant wall panel for tablets around 11 inches. The alarm's state is always at the top, and the Security tab has the arm buttons and a PIN keypad. Other tabs show lights, climate, door status, locks, garage doors, cameras and rooms. Nothing scrolls: tiles resize to fit the screen, and very long lists split into pages.
 
 Everything is set in the dashboard YAML, so there is no need to edit the JavaScript.
 
@@ -56,6 +56,7 @@ views:
           source: alarm_control_panel.my_alarm           # optional, for the exit countdown
           wrong_pin_sensor: sensor.house_alarm_wrong_pins # optional, for "Wrong PIN"
           modes: [home, away, night]
+          # side_panel: true   # keep the alarm at the side of every tab
         weather: weather.home
         people:
           - { entity: person.alex, name: Alex }
@@ -131,7 +132,7 @@ Add `doorbell` to show live video, with sound, when someone rings.
             - { name: Leave package, message: "Please leave the package by the door. Thank you!" }
 ```
 
-The popup covers the right side only, so the alarm panel stays usable. Browsers block sound until the page has been touched once since it loaded; until then the popup opens muted with a **Turn sound on** button. The card can't wake a tablet whose screen is off. Live talk is not supported, but tapping a quick reply speaks it through the doorbell.
+The popup never covers the PIN keypad. Browsers block sound until the page has been touched once since it loaded; until then the popup opens muted with a **Turn sound on** button. The card can't wake a tablet whose screen is off. Live talk is not supported, but tapping a quick reply speaks it through the doorbell.
 
 ### Weather background
 
@@ -242,7 +243,11 @@ The assistant can control everything that is exposed to it, and it doesn't ask f
 
 ### Security tab
 
-Add `security_tab` to show a tab with active alerts, sensor status, battery levels and cameras. The tab button shows how many alerts need attention.
+Add `security_tab` to show a tab with the alarm, active alerts, sensor status, battery levels and cameras. The tab button shows how many alerts need attention.
+
+The arm buttons run across the top of this tab. Once the alarm is armed, the PIN keypad takes their place at the side. Every other tab shows the alarm's state next to the date; tap it to come here. The card also opens this tab by itself while the alarm is arming, waiting for a PIN or going off, and stays on it until that is over.
+
+To keep the alarm at the side of every tab instead, add `side_panel: true` under `alarm`. Without `security_tab` it is always at the side.
 
 ```yaml
         security_tab:
