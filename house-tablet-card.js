@@ -403,6 +403,7 @@
   .wx .msg{flex:1;display:flex;align-items:center;justify-content:center;font-size:22px}
   .top .calb{width:56px;height:56px;border-radius:14px;background:var(--tile);display:flex;align-items:center;justify-content:center;margin-left:-10px;flex:none}
   .skyon .top .calb{background:rgba(20,26,32,.6)}
+  .hum .lim{opacity:.4}
   .cal{display:grid;grid-template-columns:clamp(210px,22%,290px) minmax(0,1fr);min-width:0;min-height:0;background:var(--bg);position:relative}
   .cal.solo{grid-template-columns:minmax(0,1fr)}
   .cal .drw{position:absolute;inset:0;z-index:2;display:flex} .cal .drw .side{position:relative;width:clamp(260px,30%,340px);box-shadow:0 0 30px rgba(0,0,0,.6)}
@@ -1825,20 +1826,36 @@
       const step = it.step || a.target_humidity_step || 5;
       // Land on whole steps, so 47 with a step of 5 goes to 50 or 45.
       const next = d > 0 ? (Math.floor(cur / step) + 1) * step : (Math.ceil(cur / step) - 1) * step;
-      const v = Math.min(it.max ?? a.max_humidity ?? 100, Math.max(it.min ?? a.min_humidity ?? 0, next));
-      this._setTarget(id, v, () => this._call("humidifier", "set_humidity", { entity_id: id, humidity: v }));
+      const { min, max } = this._humRange(id);
+      const v = Math.min(max, Math.max(min, next));
+      if (v === cur || (d > 0 ? cur >= max : cur <= min)) {
+        this._say(`${this._name({ entity: id, ...it })}: ${d > 0 ? max : min}% is the ${d > 0 ? "highest" : "lowest"} setting.`);
+        return;
+      }
+      // Cloud devices can take minutes to report a new target, so keep showing it until they do.
+      this._setTarget(id, v, () => this._call("humidifier", "set_humidity", { entity_id: id, humidity: v }), 240000);
+    }
+    _humRange(id) {
+      const it = (this._c.climate?.humidifiers || []).find((x) => x.entity === id) || {};
+      const a = this._s(id)?.attributes || {};
+      return { min: it.min ?? a.min_humidity ?? 0, max: it.max ?? a.max_humidity ?? 100 };
     }
     /* Show a new target at once, but send it only when the tapping stops. */
-    _setTarget(id, v, send) {
+    _setTarget(id, v, send, keep = 2500) {
       clearTimeout(this._target[id]?.t);
-      this._target[id] = {
-        v,
-        t: setTimeout(() => {
-          send()
-            .catch(() => {})
-            .finally(() => setTimeout(() => { delete this._target[id]; this._draw(); }, 2500));
-        }, 900),
+      const p = (this._target[id] = { v });
+      const drop = () => {
+        if (this._target[id] !== p) return; // a newer change took over
+        delete this._target[id];
+        this._draw();
       };
+      p.t = setTimeout(() => {
+        send().then(() => {
+          p.sent = keep > 2500;
+          p.t = setTimeout(drop, keep);
+          this._draw();
+        }, drop);
+      }, 900);
     }
 
     /* ---------- drawing ---------- */
@@ -2317,14 +2334,20 @@
       const a = s?.attributes || {};
       const on = s?.state === "on";
       const dry = a.device_class === "dehumidifier";
-      const set = this._target[id]?.v ?? a.humidity;
+      if (this._target[id]?.sent && Math.round(a.humidity) === this._target[id].v) {
+        clearTimeout(this._target[id].t);
+        delete this._target[id];
+      }
+      const wait = this._target[id];
+      const set = wait?.v ?? a.humidity;
+      const { min, max } = this._humRange(id);
       const doing = !on ? "off" : { humidifying: "running", drying: "running", idle: "idle" }[a.action] || "on";
       const now = a.current_humidity != null ? `Now ${Math.round(a.current_humidity)}%, ${doing}` : doing[0].toUpperCase() + doing.slice(1);
       const dis = dead || !on || set == null ? "disabled" : "";
       const name = esc(this._name(it));
       return `<div class="tile hum" data-key="hum-${id}"><button class="pw ${on ? "on" : ""}" data-act="humpower" data-v="${id}" aria-pressed="${on}" aria-label="${name} power" ${dead ? "disabled" : ""}><ha-icon data-leaf icon="mdi:power"></ha-icon></button>
-        <button class="t" data-act="more" data-v="${id}"><b>${name}</b><span class="sub">${dead ? "Offline" : now}</span></button>
-        <button data-act="hum" data-v="${id}" data-d="-1" aria-label="${name} target down" ${dis}>\u2212</button><strong>${dead || set == null ? "\u2013" : `${Math.round(set)}%`}</strong><button data-act="hum" data-v="${id}" data-d="1" aria-label="${name} target up" ${dis}>+</button></div>`;
+        <button class="t" data-act="more" data-v="${id}"><b>${name}</b><span class="sub">${dead ? "Offline" : wait ? `Changing to ${wait.v}%\u2026` : now}</span></button>
+        <button data-act="hum" data-v="${id}" data-d="-1" class="${set <= min ? "lim" : ""}" aria-label="${name} target down" ${dis}>\u2212</button><strong>${dead || set == null ? "\u2013" : `${Math.round(set)}%`}</strong><button data-act="hum" data-v="${id}" data-d="1" class="${set >= max ? "lim" : ""}" aria-label="${name} target up" ${dis}>+</button></div>`;
     }
 
     _t_cameras() {
