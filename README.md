@@ -59,6 +59,7 @@ views:
         weather: weather.home
         people:
           - { entity: person.alex, name: Alex }
+          - { name: Robin, always_home: true }   # someone without a phone
         locks:
           - { entity: lock.front_door, name: Front door lock }
         covers:
@@ -97,6 +98,12 @@ Add `fullscreen: true` to hide Home Assistant's sidebar and top bar while the ca
 To get the menus back, for example to edit the dashboard, hold the clock for one second. They hide again after two minutes without a touch, or when you hold the clock again. The menus stay while you are editing.
 
 This hides Home Assistant's menus, not the browser's or tablet's own bars. Use a kiosk browser or the companion app's full screen setting for those. The sidebar part needs a Home Assistant version with built-in kiosk mode.
+
+### People
+
+Each person in `people` gets a circle at the top: in color with a house while home, gray while away, and with a blue pin at a named zone such as Work. It shows the person's photo from Home Assistant, or their initial if there is none. Tap it for details.
+
+For someone without a phone, leave out `entity` and add `always_home: true`. You can also set `icon` or `color` (such as `"#8e24aa"`) for each person.
 
 ### Home tab
 

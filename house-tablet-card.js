@@ -458,7 +458,15 @@
   .cal .dim{position:absolute;inset:0;background:rgba(0,0,0,.6);z-index:2;display:flex;align-items:center;justify-content:center;padding:24px}
   .cal .det{background:var(--tile2);border-radius:var(--r);padding:24px;width:min(560px,100%);display:flex;flex-direction:column;gap:12px;font-size:18px;overflow-wrap:anywhere} .cal .det h3{font-size:26px;line-height:1.2}
   .cal .det p{display:-webkit-box;-webkit-line-clamp:7;-webkit-box-orient:vertical;overflow:hidden} .cal .det .in{display:flex;gap:10px;align-items:center} .cal .det .in i{width:16px;height:16px;border-radius:5px;background:var(--c);flex:none}
-  .top>.dt{min-width:0} .top .dt div,.top .r .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .top>.r{flex:none}
+  .top>.dt{min-width:0;flex:none}
+  .ppl{display:flex;gap:4px;min-width:0} .pp{width:58px;flex:none;display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border-radius:10px;padding:0;text-align:center}
+  .pp .av{position:relative;width:42px;height:42px;display:block} .pp .fc{width:42px;height:42px;border-radius:50%;background:var(--c);color:var(--i);font-size:21px;font-weight:700;display:flex;align-items:center;justify-content:center;overflow:hidden;text-shadow:none}
+  .pp .fc img{width:100%;height:100%;object-fit:cover} .pp .fc ha-icon{--mdc-icon-size:26px}
+  .pp i{position:absolute;right:-7px;bottom:-3px;width:21px;height:21px;border-radius:50%;background:#1f9d55;color:#fff;border:2px solid #14191e;display:flex;align-items:center;justify-content:center;text-shadow:none} .pp i ha-icon{--mdc-icon-size:14px}
+  .pp .pn{font-size:14px;line-height:17px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pp:not(.home) .fc{background:#4a5560;color:#cfd8df} .pp:not(.home) .fc img{filter:grayscale(1);opacity:.6} .pp:not(.home) .pn{color:var(--dim);font-weight:400} .skyon .pp:not(.home) .pn{color:#dde5eb}
+  .pp.away i,.pp.unknown i{background:#77838d} .pp.zone i{background:#2f7de1}
+  .ppl.bare{gap:0} .ppl.bare .pp{width:var(--pw)} .ppl.bare .pn{display:none} .ppl.bare .av,.ppl.bare .fc{width:34px;height:34px} .ppl.bare .fc{font-size:17px} .ppl.bare i{width:18px;height:18px;right:-5px} .ppl.bare i ha-icon{--mdc-icon-size:12px} .top .dt div,.top .r .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .top>.r{flex:none}
   .top .calb+.calb{margin-left:-8px}
   .cal .side .cl.ls{height:52px;border-radius:14px;background:var(--tile);padding:0 14px;font-weight:600;justify-content:space-between} .cal .side .cl.ls.sel{background:var(--lit);color:var(--lit-ink)} .cal .side .cl.ls b{flex:none}
   .lin{display:flex;gap:10px;height:64px;flex:none} .lin input{flex:1;min-width:0;border:0;border-radius:14px;background:var(--tile2);color:var(--ink);font:inherit;font-size:20px;padding:0 18px;outline:none} .lin input:focus{box-shadow:inset 0 0 0 2px var(--lit)} .lin input::placeholder{color:var(--dim)}
@@ -2042,12 +2050,11 @@
       const w = this._s(this._c.weather);
       const [wn, wi] = (w && WEATHER[w.state]) || ["", "mdi:thermometer"];
       const feels = w?.attributes.apparent_temperature;
-      const people = (this._c.people || []).filter((p) => this._s(p.entity));
-      const home = people.filter((p) => this._s(p.entity).state === "home").map((p) => this._name(p));
+      const people = (this._c.people || []).filter((p) => p.always_home || this._s(p.entity));
       const panels = this._c.home_panels !== false; // the calendar and lists open from the Home tab instead
       return `<header class="top"><div class="clock">${time}<small>${ap || ""}</small></div>
-        <div class="dt"><div>${d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</div>
-        ${people.length ? `<div class="sub">${home.length ? `Home: ${esc(home.join(", "))}` : "Nobody home"}</div>` : ""}</div>
+        <div class="dt"><div>${d.toLocaleDateString("en-US", { weekday: "long" })}</div><div class="sub">${d.toLocaleDateString("en-US", { month: "long", day: "numeric" })}</div></div>
+        ${people.length ? this._people(people) : ""}
         ${!panels && this._hasCal() ? `<button class="calb" data-act="cal" aria-label="Show the calendar"><ha-icon data-leaf icon="mdi:calendar-month"></ha-icon></button>` : ""}
         ${!panels && this._hasLists() ? `<button class="calb" data-act="lists" aria-label="Show the lists"><ha-icon data-leaf icon="mdi:format-list-checks"></ha-icon></button>` : ""}
         ${w && !DEAD.includes(w.state) ? `<button class="r" data-act="forecast" aria-label="Show the forecast"><ha-icon data-leaf icon="${wi}"></ha-icon><div><b>${Math.round(w.attributes.temperature)}\u00b0</b><div class="sub">${wn}${feels != null && this._w > 760 ? `, feels ${Math.round(feels)}\u00b0` : ""}</div></div></button>` : ""}</header>`;
@@ -2145,6 +2152,25 @@
         }).join("")}</div></section>`;
     }
 
+    /* One circle per person: in color with a house while home, gray while away. */
+    _people(people) {
+      const room = (this._w - (this._w > 760 ? 590 : 500)) / people.length; // what the clock, date and weather leave
+      const size = room >= 59 ? "" : "bare";
+      return `<div class="ppl ${size}" data-key="ppl" style="--pw:${Math.round(Math.max(24, Math.min(42, room)))}px">${people.map((p, i) => {
+        const s = p.entity && this._s(p.entity);
+        const st = p.always_home ? "home" : s.state;
+        const dead = DEAD.includes(st);
+        const at = st === "home" ? "home" : dead ? "unknown" : st === "not_home" ? "away" : "zone"; // a zone is a named place, such as Work
+        const name = p.name || s?.attributes.friendly_name || p.entity || "";
+        const say = { home: "home", unknown: "location unknown", away: "away", zone: `at ${st}` }[at];
+        const color = /^#[\da-f]{6}$/i.test(p.color || "") ? p.color : PALETTE[i % PALETTE.length];
+        const url = s?.attributes.entity_picture;
+        const face = url ? `<img data-leaf src="${esc(url)}" alt="">` : p.icon ? `<ha-icon data-leaf icon="${esc(p.icon)}"></ha-icon>` : esc([...name.trim()][0]?.toUpperCase() || "?");
+        const mark = { home: "home", unknown: "help", away: "walk", zone: "map-marker" }[at];
+        const tag = s ? "button" : "div";
+        return `<${tag} class="pp ${at}" data-key="pp-${i}" ${s ? `data-act="more" data-v="${p.entity}"` : 'role="img"'} aria-label="${esc(`${name}, ${say}`)}" style="--c:${color};--i:${inkOn(color)}"><span class="av"><span class="fc">${face}</span><i><ha-icon data-leaf icon="mdi:${mark}"></ha-icon></i></span><span class="pn">${esc(name)}</span></${tag}>`;
+      }).join("")}</div>`;
+    }
     _t_home() {
       const c = this._c;
       const sec = (c.security || []).filter((d) => d.chip !== false);
