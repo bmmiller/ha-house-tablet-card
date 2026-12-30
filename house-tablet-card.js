@@ -428,6 +428,7 @@
   .up{display:flex;align-items:center;gap:9px;height:22px;font-size:15px;white-space:nowrap;width:100%;flex:none} .up .d{width:80px;flex:none;color:var(--dim)} .up i{width:11px;height:11px;border-radius:50%;background:var(--c);flex:none} .up .a{width:68px;flex:none} .up .n{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600}
   .lg{display:grid;gap:6px;grid-auto-rows:minmax(0,1fr);flex:1;min-height:0;margin-top:2px}
   .li1{display:flex;flex-direction:column;justify-content:center;min-width:0;min-height:0;overflow:hidden;border-radius:10px;background:rgba(255,255,255,.07);padding:0 10px;text-align:left}
+  .li1.tall{justify-content:flex-start;padding:8px 10px} .li1.tall .lt{margin-bottom:2px} .li1.tall .sub{line-height:20px;font-size:15px} .li1 .it{color:var(--ink)} .glance.tall .up{height:26px;font-size:16px} .glance.tall .up .d{width:88px} .glance.tall .up .a{width:74px}
   .li1 .lt{display:flex;gap:6px;width:100%} .li1 b,.li1 .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:19px} .li1 b{font-size:15px;flex:1;min-width:0} .li1 .sub{font-size:14px;width:100%} .li1 em{font-style:normal;font-weight:700;font-size:16px;line-height:19px;flex:none}
   .hum .lim{opacity:.4}
   .cal{display:grid;grid-template-columns:clamp(210px,22%,290px) minmax(0,1fr);min-width:0;min-height:0;background:var(--bg);position:relative}
@@ -2399,11 +2400,11 @@
           this._grid("fav", favs, p.rest - (ph ? ph + GAP : 0), { minW: 170, maxH: 110 }) +
           (p.show.length ? this._box(p.show, p.ic, ch) : "") + (panels ? this._homePanels(ph) : "");
       }
-      // The panels stay low. Space left over is shared by every row, and only a very tall screen gets taller panels.
+      // The panels take a third of the height, or what a small screen has left. The other rows share the rest.
       const ir = Math.ceil(p.show.length / p.ic);
       const spare = p.rest - (fr ? GAP : 0) - rowsH(fr, 62) - 100;
-      const low = Math.min(8, spare);
-      const add = Math.floor(Math.min(24, (spare - low) / Math.max(1, nr + cr + fr + ir)));
+      const third = Math.max(0, Math.round(this._ht / 3) - 100);
+      const add = Math.floor(Math.min(60, Math.max(0, spare - third) / Math.max(1, nr + cr + fr + ir)));
       const ph = 100 + spare - add * (nr + cr + fr + ir);
       return (main.length ? this._box(main, nc, mh + add) : "") + (chips.length ? this._box(chips, cc, ch + add) : "") +
         (fr ? this._box(favs, fc, 62 + add) : "") + (ir ? this._box(p.show, p.ic, ch + add) : "") + this._homePanels(ph);
@@ -2442,7 +2443,7 @@
       if (cal) {
         let rows = "";
         if (!small) {
-          const max = Math.max(1, Math.floor((h - 16 - 26) / 22));
+          const max = Math.max(1, Math.floor((h - 16 - 26) / (h < 150 ? 22 : 26)));
           const { events, loading } = this._soon();
           const today = addDays(new Date(), 0);
           let last = "";
@@ -2461,20 +2462,25 @@
       if (lists) {
         const all = this._todoLists();
         // Side by side, in as many rows as fit.
-        const across = Math.max(1, Math.min(all.length, Math.floor((this._w / (cal ? 2 : 1) - 34 + 6) / 126)));
+        const wide = Math.max(1, Math.min(all.length, Math.floor((this._w / (cal ? 2 : 1) - 34 + 6) / 126)));
         const down = Math.max(1, Math.floor((h - 16 - 28 + 6) / 58));
+        const across = Math.min(wide, Math.ceil(all.length / Math.min(down, Math.ceil(all.length / wide)))); // rows filled evenly
         const show = small ? [] : all.slice(0, across * down);
         // "Home Groceries" and "Home Chores" read better here as "Groceries" and "Chores".
         const first = all[0].name.split(" ")[0] + " ";
         const drop = all.length > 1 && all.every((l) => l.name.startsWith(first) && l.name.length > first.length) ? first.length : 0;
         const more = all.length - show.length;
+        const rows = Math.max(1, Math.ceil(show.length / across));
+        const lines = Math.floor(((h - 16 - 28 + 6) / rows - 6 - 16 - 21) / 20); // what fits under a list's name
         right = `<div class="gl" data-key="glist"><button class="ghb" data-act="lists" aria-label="Open the lists">${head("mdi:format-list-checks", "Lists", !small && more ? `${more} more` : "")}</button>${show.length ? `<div class="lg" style="grid-template-columns:repeat(${across},minmax(0,1fr))">` : ""}${show.map((l) => {
           const items = this._peek(l.id);
           const text = DEAD.includes(this._s(l.id).state) ? "Offline" : l.n === 0 ? "Empty" : items?.length ? items.join(", ") : "";
-          return `<button class="li1" data-key="${l.id}" data-act="openlist" data-v="${l.id}"><span class="lt"><b>${esc(l.name.slice(drop))}</b>${l.n > 0 ? `<em>${l.n}</em>` : ""}</span><span class="sub">${esc(text)}</span></button>`;
+          const full = lines > 1 && l.n > 0 && items?.length;
+          const cut = full && items.length > lines ? items.slice(0, lines - 1) : items;
+          return `<button class="li1 ${lines > 1 ? "tall" : ""}" data-key="${l.id}" data-act="openlist" data-v="${l.id}"><span class="lt"><b>${esc(l.name.slice(drop))}</b>${l.n > 0 ? `<em>${l.n}</em>` : ""}</span>${full ? [...cut, ...(cut.length < items.length ? [`${items.length - cut.length} more`] : [])].map((x, i) => `<span class="sub ${i < cut.length ? "it" : ""}">${esc(x)}</span>`).join("") : `<span class="sub">${esc(text)}</span>`}</button>`;
         }).join("")}${show.length ? "</div>" : ""}</div>`;
       }
-      return `<div class="glance ${small ? "small" : ""}" data-key="glance" style="height:${Math.floor(h)}px;grid-template-columns:${cal && lists ? "repeat(2,minmax(0,1fr))" : "minmax(0,1fr)"}">${left}${right}</div>`;
+      return `<div class="glance ${small ? "small" : h < 150 ? "" : "tall"}" data-key="glance" style="height:${Math.floor(h)}px;grid-template-columns:${cal && lists ? "repeat(2,minmax(0,1fr))" : "minmax(0,1fr)"}">${left}${right}</div>`;
     }
     /* Events from now through the next seven days, on the calendars picked for the calendar page. */
     _soon() {
