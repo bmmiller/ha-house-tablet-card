@@ -340,7 +340,7 @@
   .tile.lit{background:var(--lit);color:var(--lit-ink)} .tile.lit .sub{color:#5a4410}
   .tile.bad{box-shadow:inset 0 0 0 3px var(--bad)} .tile.bad .sub{color:var(--bad);font-weight:700}
   .tile.sure{background:#fff;color:#12181d;box-shadow:none} .tile.sure .sub{color:#12181d;font-weight:700}
-  .chip{background:var(--tile);border-radius:14px;padding:10px 14px;min-width:0}
+  .chip{background:var(--tile);border-radius:14px;padding:10px 14px;min-width:0;display:flex;flex-direction:column;justify-content:center;align-items:stretch}
   .chip b{display:flex;align-items:center;gap:8px;font-size:18px;margin-top:2px} .chip ha-icon{--mdc-icon-size:26px} .chip.bad b{color:var(--bad)}
   .chip .sub{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .tile.thermo{flex-direction:row;align-items:center;gap:4px;padding:12px 10px}
@@ -406,14 +406,15 @@
   .chip small{font-size:14px;font-weight:500} button.chip{text-align:left} button.chip b{gap:6px} .chip b span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .grid.row .chip{padding:6px 10px} .grid.row .chip .sub{font-size:14px;line-height:18px} .grid.row .chip b{font-size:17px;line-height:24px;margin-top:2px} .grid.row .chip ha-icon{--mdc-icon-size:22px;flex:none}
   .chip.run{background:var(--lit)!important;color:var(--lit-ink)} .chip.run .sub{color:#5a4410}
-  .glance{display:grid;gap:12px} .gl{background:var(--tile);border-radius:var(--r);padding:10px 14px;min-width:0;min-height:0;overflow:hidden;display:flex;flex-direction:column;text-align:left}
+  .glance{display:grid;gap:12px} .gl{background:var(--tile);border-radius:var(--r);padding:8px 14px;min-width:0;min-height:0;overflow:hidden;display:flex;flex-direction:column;text-align:left}
   .glance.small .gl{padding:0 14px;justify-content:center} .glance.small .gh{margin:0;height:44px}
   .skyon .gl{background:rgba(20,26,32,.87)}
-  .gh{display:flex;align-items:center;gap:8px;height:30px;margin-bottom:4px;flex:none;width:100%} .gh b{font-size:18px} .gh ha-icon{--mdc-icon-size:24px} .gh .sub{font-size:15px} .gh .go{margin-left:auto;color:var(--dim)}
+  .gh{display:flex;align-items:center;gap:8px;height:24px;margin-bottom:2px;flex:none;width:100%} .gh b{font-size:17px} .gh ha-icon{--mdc-icon-size:22px} .gh .sub{font-size:15px} .gh .go{margin-left:auto;color:var(--dim)}
   .ghb{background:none;border-radius:8px;flex:none;width:100%;text-align:left}
-  .up{display:flex;align-items:center;gap:10px;height:28px;font-size:16px;white-space:nowrap;width:100%;flex:none} .up .d{width:88px;flex:none;color:var(--dim)} .up i{width:11px;height:11px;border-radius:50%;background:var(--c);flex:none} .up .a{width:74px;flex:none} .up .n{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600}
-  .li1{display:flex;align-items:center;gap:10px;height:42px;margin-top:6px;border-radius:10px;background:rgba(255,255,255,.07);padding:0 12px;flex:none;width:100%;text-align:left} .li1>span{flex:1;min-width:0}
-  .li1 b,.li1 .sub{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:18px} .li1 b{font-size:15px} .li1 .sub{font-size:14px} .li1 em{font-style:normal;font-weight:700;font-size:17px;flex:none}
+  .up{display:flex;align-items:center;gap:9px;height:22px;font-size:15px;white-space:nowrap;width:100%;flex:none} .up .d{width:80px;flex:none;color:var(--dim)} .up i{width:11px;height:11px;border-radius:50%;background:var(--c);flex:none} .up .a{width:68px;flex:none} .up .n{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+  .lg{display:grid;gap:6px;grid-auto-rows:minmax(0,1fr);flex:1;min-height:0;margin-top:2px}
+  .li1{display:flex;flex-direction:column;justify-content:center;min-width:0;min-height:0;overflow:hidden;border-radius:10px;background:rgba(255,255,255,.07);padding:0 10px;text-align:left}
+  .li1 .lt{display:flex;gap:6px;width:100%} .li1 b,.li1 .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:19px} .li1 b{font-size:15px;flex:1;min-width:0} .li1 .sub{font-size:14px;width:100%} .li1 em{font-style:normal;font-weight:700;font-size:16px;line-height:19px;flex:none}
   .hum .lim{opacity:.4}
   .cal{display:grid;grid-template-columns:clamp(210px,22%,290px) minmax(0,1fr);min-width:0;min-height:0;background:var(--bg);position:relative}
   .cal.solo{grid-template-columns:minmax(0,1fr)}
@@ -2216,20 +2217,25 @@
         for (const show of sets) {
           const ic = show.length ? even(show.length, 88) : 1;
           const rest = this._ht - top - (show.length ? rowsH(Math.ceil(show.length / ic), ch) + GAP : 0);
-          const least = !panels ? 0 : bar ? 48 : 104;
+          const least = !panels ? 0 : bar ? 48 : 100;
           if (rest - least - (panels && fr ? GAP : 0) >= rowsH(fr, 62)) return { show, ic, rest, bar };
         }
       };
       const p = plan(false) || (panels && plan(true)) || { show: [], ic: 1, rest: this._ht - top, bar: true };
-      let ph = !panels ? 0 : p.bar ? 48 : 104;
-      let fav = "";
-      if (panels && !p.bar) {
-        const fh = Math.max(62, Math.min(68, (p.rest - 190 - rowsH(fr, 0)) / Math.max(1, fr)));
-        fav = fr ? this._box(favs, fc, fh) : "";
-        ph = p.rest - (fr ? rowsH(fr, fh) + GAP : 0);
-      } else fav = this._grid("fav", favs, p.rest - (ph ? ph + GAP : 0), { minW: 170, maxH: 110 });
-      return (main.length ? this._box(main, nc, mh) : "") + (chips.length ? this._box(chips, cc, ch) : "") + fav +
-        (p.show.length ? this._box(p.show, p.ic, ch) : "") + (panels ? this._homePanels(ph) : "");
+      if (!panels || p.bar) {
+        const ph = panels ? 48 : 0;
+        return (main.length ? this._box(main, nc, mh) : "") + (chips.length ? this._box(chips, cc, ch) : "") +
+          this._grid("fav", favs, p.rest - (ph ? ph + GAP : 0), { minW: 170, maxH: 110 }) +
+          (p.show.length ? this._box(p.show, p.ic, ch) : "") + (panels ? this._homePanels(ph) : "");
+      }
+      // The panels stay low. Space left over is shared by every row, and only a very tall screen gets taller panels.
+      const ir = Math.ceil(p.show.length / p.ic);
+      const spare = p.rest - (fr ? GAP : 0) - rowsH(fr, 62) - 100;
+      const low = Math.min(8, spare);
+      const add = Math.floor(Math.min(24, (spare - low) / Math.max(1, nr + cr + fr + ir)));
+      const ph = 100 + spare - add * (nr + cr + fr + ir);
+      return (main.length ? this._box(main, nc, mh + add) : "") + (chips.length ? this._box(chips, cc, ch + add) : "") +
+        (fr ? this._box(favs, fc, 62 + add) : "") + (ir ? this._box(p.show, p.ic, ch + add) : "") + this._homePanels(ph);
     }
     _hasCal() {
       return this._c.calendar !== false && this._calList().length > 0;
@@ -2260,12 +2266,12 @@
       const cal = this._hasCal();
       const lists = this._hasLists();
       const head = (icon, name, note) => `<span class="gh"><ha-icon data-leaf icon="${icon}"></ha-icon><b>${name}</b>${note ? `<span class="sub">${note}</span>` : ""}<ha-icon data-leaf class="go" icon="mdi:chevron-right"></ha-icon></span>`;
-      const small = h < 104;
+      const small = h < 100;
       let left = "";
       if (cal) {
         let rows = "";
         if (!small) {
-          const max = Math.max(1, Math.floor((h - 20 - 34) / 28));
+          const max = Math.max(1, Math.floor((h - 16 - 26) / 22));
           const { events, loading } = this._soon();
           const today = addDays(new Date(), 0);
           let last = "";
@@ -2283,16 +2289,21 @@
       let right = "";
       if (lists) {
         const all = this._todoLists();
-        const fit = Math.max(1, Math.floor((h - 20 - 34 + 6) / 48));
-        const show = small ? [] : all.slice(0, all.length > fit ? fit : all.length);
+        // Side by side, in as many rows as fit.
+        const across = Math.max(1, Math.min(all.length, Math.floor((this._w / (cal ? 2 : 1) - 34 + 6) / 126)));
+        const down = Math.max(1, Math.floor((h - 16 - 28 + 6) / 58));
+        const show = small ? [] : all.slice(0, across * down);
+        // "Home Groceries" and "Home Chores" read better here as "Groceries" and "Chores".
+        const first = all[0].name.split(" ")[0] + " ";
+        const drop = all.length > 1 && all.every((l) => l.name.startsWith(first) && l.name.length > first.length) ? first.length : 0;
         const more = all.length - show.length;
-        right = `<div class="gl" data-key="glist"><button class="ghb" data-act="lists" aria-label="Open the lists">${head("mdi:format-list-checks", "Lists", !small && more ? `${more} more` : "")}</button>${show.map((l) => {
+        right = `<div class="gl" data-key="glist"><button class="ghb" data-act="lists" aria-label="Open the lists">${head("mdi:format-list-checks", "Lists", !small && more ? `${more} more` : "")}</button>${show.length ? `<div class="lg" style="grid-template-columns:repeat(${across},minmax(0,1fr))">` : ""}${show.map((l) => {
           const items = this._peek(l.id);
-          const text = DEAD.includes(this._s(l.id).state) ? "Offline" : l.n === 0 ? "Nothing on this list" : items?.length ? items.join(", ") : "";
-          return `<button class="li1" data-key="${l.id}" data-act="openlist" data-v="${l.id}"><span><b>${esc(l.name)}</b><span class="sub">${esc(text)}</span></span>${l.n > 0 ? `<em>${l.n}</em>` : ""}</button>`;
-        }).join("")}</div>`;
+          const text = DEAD.includes(this._s(l.id).state) ? "Offline" : l.n === 0 ? "Empty" : items?.length ? items.join(", ") : "";
+          return `<button class="li1" data-key="${l.id}" data-act="openlist" data-v="${l.id}"><span class="lt"><b>${esc(l.name.slice(drop))}</b>${l.n > 0 ? `<em>${l.n}</em>` : ""}</span><span class="sub">${esc(text)}</span></button>`;
+        }).join("")}${show.length ? "</div>" : ""}</div>`;
       }
-      return `<div class="glance ${small ? "small" : ""}" data-key="glance" style="height:${Math.floor(h)}px;grid-template-columns:${cal && lists ? "minmax(0,1.2fr) minmax(0,1fr)" : "minmax(0,1fr)"}">${left}${right}</div>`;
+      return `<div class="glance ${small ? "small" : ""}" data-key="glance" style="height:${Math.floor(h)}px;grid-template-columns:${cal && lists ? "repeat(2,minmax(0,1fr))" : "minmax(0,1fr)"}">${left}${right}</div>`;
     }
     /* Events from now through the next seven days, on the calendars picked for the calendar page. */
     _soon() {
