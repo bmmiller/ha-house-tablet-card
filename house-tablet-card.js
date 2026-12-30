@@ -146,6 +146,20 @@
       const hit = lists.filter((l) => n.every((x) => words(l.name).some((y) => near(x, y))));
       return hit.length ? { id: hit[0].id } : null;
     };
+    // "Change milk to oat milk". Without a "to", such as "change the air filter", it is a new item.
+    const ed = /^(?:change|rename|edit|replace)\s+(.+?)\s+(?:to|with)\s+(.+)$/i.exec(s);
+    if (ed) {
+      const [from, to] = ed.slice(1).map((x) => {
+        for (const p of x.matchAll(/\s+(?:on|in|from)\s+/gi)) {
+          const hit = listFor(x.slice(p.index + p[0].length));
+          if (!hit) continue;
+          id = id || hit.id;
+          return x.slice(0, p.index);
+        }
+        return x;
+      });
+      return { op: "edit", id, items: [from.replace(/^(?:the|my)\s+/i, "")], to: to[0].toUpperCase() + to.slice(1) };
+    }
     let body = rest;
     for (const p of rest.matchAll(/\s+(?:to|on|onto|in|from|off(?: of)?)\s+/gi)) {
       const hit = listFor(rest.slice(p.index + p[0].length));
@@ -471,13 +485,13 @@
   .top .calb+.calb{margin-left:-8px}
   .cal .side .cl.ls{height:52px;border-radius:14px;background:var(--tile);padding:0 14px;font-weight:600;justify-content:space-between} .cal .side .cl.ls.sel{background:var(--lit);color:var(--lit-ink)} .cal .side .cl.ls b{flex:none}
   .lin{display:flex;gap:10px;height:64px;flex:none} .lin input{flex:1;min-width:0;border:0;border-radius:14px;background:var(--tile2);color:var(--ink);font:inherit;font-size:20px;padding:0 18px;outline:none} .lin input:focus{box-shadow:inset 0 0 0 2px var(--lit)} .lin input::placeholder{color:var(--dim)}
-  .lin button{border-radius:14px;background:var(--tile2);font-weight:600;padding:0 20px;display:flex;align-items:center;gap:8px;flex:none} .lin .mic{background:var(--ink);color:#12181d} .lin .mic.on{background:#d0271b;color:#fff;animation:mic 1.2s ease-in-out infinite alternate}
+  .lin button{border-radius:14px;background:var(--tile2);font-weight:600;padding:0 20px;display:flex;align-items:center;gap:8px;flex:none} .lin .sv{background:var(--lit);color:var(--lit-ink)} .lin .mic{background:var(--ink);color:#12181d} .lin .mic.on{background:#d0271b;color:#fff;animation:mic 1.2s ease-in-out infinite alternate}
   @keyframes mic{to{box-shadow:0 0 0 7px rgba(208,39,27,.35)}} @media (prefers-reduced-motion:reduce){.lin .mic.on{animation:none}}
   .lnote{height:44px;flex:none;display:flex;align-items:center;gap:14px;font-size:17px;color:var(--dim);min-width:0} .lnote span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .lnote.hi{color:var(--ink);font-weight:600} .lnote button{height:44px;border-radius:12px;background:var(--lit);color:var(--lit-ink);padding:0 18px;font-weight:700;flex:none}
   .lit2{display:grid;grid-auto-flow:column;gap:8px;grid-auto-rows:58px}
   .li{background:var(--tile);border-radius:14px;display:flex;align-items:center;min-width:0;height:58px} .li.hit{box-shadow:inset 0 0 0 2px var(--lit)} .li.wait{opacity:.55}
-  .li button{height:58px;display:flex;align-items:center;gap:12px;flex:none} .li .nm{flex:1;min-width:0;padding-left:14px} .li .nm div{min-width:0} .li .nm b,.li .nm .sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .li .nm b{font-size:18px;font-weight:600;line-height:1.25} .li .nm .sub{font-size:14px}
-  .li .nm ha-icon{--mdc-icon-size:26px;color:var(--dim);flex:none} .li.dn2 .nm b{color:var(--dim);text-decoration:line-through} .li .rm{width:58px;justify-content:center;color:var(--dim)}
+  .li button{height:58px;display:flex;align-items:center;gap:12px;flex:none} .li .tk{width:52px;justify-content:center} .li .nm{flex:1;min-width:0} .li .nm div{min-width:0} .li .nm b,.li .nm .sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .li .nm b{font-size:18px;font-weight:600;line-height:1.25} .li .nm .sub{font-size:14px}
+  .li .tk ha-icon{--mdc-icon-size:26px;color:var(--dim);flex:none} .li.dn2 .nm b{color:var(--dim);text-decoration:line-through} .li .rm{width:58px;justify-content:center;color:var(--dim)}
   .cal .det>button{height:60px;border-radius:14px;background:var(--ink);color:#12181d;font-weight:700;text-align:center;margin-top:6px}
   .ring{position:absolute;inset:0;z-index:2;background:var(--bg);display:flex;flex-direction:column;gap:12px;padding:16px 24px}
   .ring .rh{display:flex;align-items:center;gap:14px;flex:none} .ring .rh>ha-icon{--mdc-icon-size:40px;color:var(--lit)} .ring .rh b{font-size:28px;line-height:1.1;display:block}
@@ -543,7 +557,7 @@
         this._draw();
       });
       r.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" && !e.isComposing && this._ls && e.target.tagName === "INPUT") this._listTyped("add");
+        if (e.key === "Enter" && !e.isComposing && this._ls && e.target.tagName === "INPUT") this._ls.edit ? this._editSave() : this._listTyped("add");
       });
       this._onKey = (e) => this._key(e);
       this._onSize = () => this._size();
@@ -1114,6 +1128,7 @@
       const ls = this._ls;
       if (ls.id === id) return;
       ls.stop?.();
+      if (ls.edit) this._editEnd();
       Object.assign(ls, { id, page: 0, items: null, err: false });
       try {
         localStorage.setItem(LIST_KEY, id);
@@ -1125,7 +1140,8 @@
         ls.pend = ls.pend.filter((p) => p.id !== id || !ls.items.some((x) => x.status !== "completed" && same(x.summary, p.summary)));
         for (const u of Object.keys(ls.over)) if (ls.over[u].id === id) {
           const x = ls.items.find((y) => y.uid === u);
-          if (!x || x.status === ls.over[u].status) delete ls.over[u];
+          const o = ls.over[u];
+          if (!x || ((!o.status || x.status === o.status) && (!o.summary || x.summary === o.summary))) delete ls.over[u];
         }
         this._draw();
       }, { type: "todo/item/subscribe", entity_id: id });
@@ -1148,7 +1164,7 @@
       const now = Date.now();
       return (ls.items || []).map((x) => {
         const o = ls.over[x.uid];
-        return o && o.until > now ? { ...x, status: o.status } : x;
+        return o && o.until > now ? { ...x, status: o.status || x.status, summary: o.summary || x.summary } : x;
       }).filter((x) => x.status !== "gone");
     }
     _note(text, undo) {
@@ -1201,6 +1217,7 @@
       const u = ls.note?.undo;
       if (!u) return;
       ls.note = null;
+      if (u.was) return this._listRename(u.id, u.item, u.was);
       const can = this._s(u.id)?.attributes.supported_features || 0;
       for (const x of u.items) {
         const due = !x.due ? {} : x.due.includes("T") ? (can & 32 ? { due_datetime: x.due } : {}) : can & 16 ? { due_date: x.due } : {};
@@ -1216,12 +1233,72 @@
       if (!this._can(id, 4)) return;
       items.forEach((x) => {
         const status = done || x.status !== "completed" ? "completed" : "needs_action";
-        ls.over[x.uid] = { id, status, until: Date.now() + 20000 };
+        ls.over[x.uid] = { ...ls.over[x.uid], id, status, until: Date.now() + 20000 };
         this._call("todo", "update_item", { entity_id: id, item: x.uid, status }).catch(() => {
-          delete ls.over[x.uid];
+          delete ls.over[x.uid]?.status;
           if (this._ls === ls) this._note(`Couldn't change ${x.summary}.`);
         });
       });
+    }
+    /* Editing uses the same box as adding: tap an item, change the text, then Save. */
+    _editStart(uid) {
+      const ls = this._ls;
+      const x = this._listItems().find((y) => y.uid === uid);
+      const box = this._root.querySelector(".lin input");
+      if (!x || !box || !this._can(ls.id, 4)) return;
+      this._endVoice(ls);
+      ls.edit = { uid };
+      ls.note = null;
+      box.value = x.summary;
+      box.focus();
+      box.setSelectionRange(x.summary.length, x.summary.length);
+      this._draw();
+    }
+    _editEnd() {
+      const box = this._root.querySelector(".lin input");
+      this._ls.edit = null;
+      if (box) box.value = "";
+    }
+    async _editSave(said) {
+      const ls = this._ls;
+      const { id, edit } = ls;
+      const x = this._listItems().find((y) => y.uid === edit.uid);
+      const name = said || this._root.querySelector(".lin input").value.trim();
+      this._lastTouch = Date.now();
+      if (!x || !name) return;
+      if (this._listTaken(x, name)) return;
+      this._editEnd();
+      this._draw();
+      if ((await this._listRename(id, x, name)) !== false || this._ls !== ls || ls.id !== id || ls.edit) return;
+      // Put the text back if it could not be saved.
+      const note = ls.note;
+      if (this._root.querySelector(".lin input").value) return;
+      this._editStart(x.uid);
+      if (!ls.edit) return;
+      this._root.querySelector(".lin input").value = name;
+      ls.note = note;
+      this._draw();
+    }
+    _listTaken(x, name, items = this._listItems()) {
+      const other = items.find((y) => y.uid !== x.uid && y.status !== "completed" && same(y.summary, name));
+      if (other) this._note(`${other.summary} is already on the list.`);
+      return !!other;
+    }
+    async _listRename(id, x, name) {
+      const ls = this._ls;
+      if (!this._can(id, 4)) return this._note("Items can't be changed on this list here.");
+      const was = x.summary;
+      if (name === was) return this._draw();
+      ls.over[x.uid] = { ...ls.over[x.uid], id, summary: name, until: Date.now() + 20000 };
+      this._note(`Changing ${was} to ${name}\u2026`);
+      try {
+        await this._call("todo", "update_item", { entity_id: id, item: x.uid, rename: name });
+        if (this._ls === ls) this._note(`Changed ${was} to ${name}.`, { id, item: { ...x, summary: name }, was });
+      } catch (_) {
+        delete ls.over[x.uid]?.summary;
+        if (this._ls === ls) this._note(`Couldn't change ${was}.`);
+        return false;
+      }
     }
     _listTyped(op) {
       const box = this._root.querySelector(".lin input");
@@ -1241,8 +1318,8 @@
       } else if (this._listDrop("delete", this._ls.id, this._listItems(), [text])) box.value = "";
       this._draw();
     }
-    /* Delete or tick off items by name. Never guesses between two matches. */
-    _listDrop(op, id, items, names) {
+    /* Delete, change or tick off items by name. Never guesses between two matches. */
+    _listDrop(op, id, items, names, to) {
       const hits = [];
       for (const n of names) {
         const m = findItems(items, n);
@@ -1251,6 +1328,10 @@
           return false;
         }
         if (!hits.includes(m[0])) hits.push(m[0]);
+      }
+      if (op === "edit") {
+        if (!this._listTaken(hits[0], to, items)) this._listRename(id, hits[0], to);
+        return true;
       }
       if (op === "done") {
         this._listDone(id, hits, true);
@@ -1364,7 +1445,11 @@
     }
     async _heard(text) {
       const ls = this._ls;
-      const { op, id: said, items } = parseSaid(text, this._todoLists());
+      if (ls.edit) {
+        const name = text.trim().replace(/[.!?]+$/, "").replace(/^(?:change|rename)(?: (?:it|this|that))? to\s+/i, "");
+        return name ? this._editSave(name[0].toUpperCase() + name.slice(1)) : this._note("I didn't catch that. Tap the microphone to try again.");
+      }
+      const { op, id: said, items, to } = parseSaid(text, this._todoLists());
       if (!items.length) return this._note("I didn't catch that. Tap the microphone to try again.");
       const id = said || ls.id;
       if (op === "add") {
@@ -1380,7 +1465,7 @@
         list = r.items;
         this._pickList(id);
       }
-      this._listDrop(op, id, list, items);
+      this._listDrop(op, id, list, items, to);
     }
     _listPage() {
       const ls = this._ls;
@@ -1400,9 +1485,11 @@
         ${lists.slice(ls.side * fit, (ls.side + 1) * fit).map((l) => `<button class="cl ls ${l.id === id ? "sel" : ""}" data-key="${l.id}" data-act="list" data-v="${l.id}" aria-pressed="${l.id === id}"><span>${esc(l.name)}</span><b>${Number.isFinite(l.n) ? l.n : "\u2013"}</b></button>`).join("")}
         <div class="sp"></div>${sp > 1 ? `<div class="pg">${flip("lside", ls.side, sp, "Previous lists", "More lists", true)}</div>` : ""}</div>`;
 
-      const typed = this._root.querySelector(".lin input")?.value.trim() || "";
       const items = this._listItems();
-      const hits = typed.length > 1 ? new Set(findItems(items, typed).map((x) => x.uid)) : new Set();
+      if (ls.edit && !items.some((x) => x.uid === ls.edit.uid)) this._editEnd();
+      const edit = ls.edit;
+      const typed = this._root.querySelector(".lin input")?.value.trim() || "";
+      const hits = !edit && typed.length > 1 ? new Set(findItems(items, typed).map((x) => x.uid)) : new Set();
       ls.pend = ls.pend.filter((p) => p.until > now);
       const rank = (x) => (hits.has(x.uid) ? 0 : x.wait ? 2 : x.status === "completed" ? 3 : 1);
       const rows = [...items, ...ls.pend.filter((p) => p.id === id).map((p) => ({ ...p, wait: true }))].sort((a, b) => rank(a) - rank(b));
@@ -1420,19 +1507,19 @@
       const grid = rows.slice(ls.page * per * cols, (ls.page + 1) * per * cols).map((x) => {
         const done = x.status === "completed";
         const sub = [due(x), x.description].filter(Boolean).join(". ");
-        return `<div class="li ${done ? "dn2" : ""} ${x.wait ? "wait" : ""} ${hits.has(x.uid) ? "hit" : ""}" data-key="${esc(x.uid || `new-${x.summary}`)}"><button class="nm" data-act="ldone" data-v="${esc(x.uid)}" role="checkbox" aria-checked="${done}" ${tick && !x.wait ? "" : "disabled style=opacity:1"}><ha-icon data-leaf icon="mdi:${done ? "check-circle" : "circle-outline"}" data-key="${done}"></ha-icon><div><b>${esc(x.summary)}</b>${sub ? `<span class="sub">${esc(sub)}</span>` : ""}</div></button>${del && !x.wait ? `<button class="rm" data-act="lrm" data-v="${esc(x.uid)}" aria-label="Delete ${esc(x.summary)}"><ha-icon data-leaf icon="mdi:trash-can-outline"></ha-icon></button>` : ""}</div>`;
+        return `<div class="li ${done ? "dn2" : ""} ${x.wait ? "wait" : ""} ${hits.has(x.uid) || (edit && edit.uid === x.uid) ? "hit" : ""}" data-key="${esc(x.uid || `new-${x.summary}`)}"><button class="tk" data-act="ldone" data-v="${esc(x.uid)}" role="checkbox" aria-checked="${done}" aria-label="${esc(x.summary)} done" ${tick && !x.wait ? "" : "disabled style=opacity:1"}><ha-icon data-leaf icon="mdi:${done ? "check-circle" : "circle-outline"}" data-key="${done}"></ha-icon></button><button class="nm" data-act="ledit" data-v="${esc(x.uid)}" aria-label="Edit ${esc(x.summary)}" ${tick && !x.wait ? "" : "disabled style=opacity:1"}><div><b>${esc(x.summary)}</b>${sub ? `<span class="sub">${esc(sub)}</span>` : ""}</div></button>${del && !x.wait ? `<button class="rm" data-act="lrm" data-v="${esc(x.uid)}" aria-label="Delete ${esc(x.summary)}"><ha-icon data-leaf icon="mdi:trash-can-outline"></ha-icon></button>` : ""}</div>`;
       }).join("");
       const empty = dead ? "This list is offline." : ls.err ? "This list couldn't be loaded." : !ls.items ? "Loading\u2026" : "Nothing on this list.";
 
       const v = ls.voice;
       const note = ls.note && ls.note.until > now ? ls.note : null;
       const line = v ? { start: "Starting the microphone\u2026", listen: "Listening\u2026", think: "Working out what you said\u2026" }[v.state]
-        : note ? note.text : 'Tap Speak and say "add milk" or "delete milk".';
+        : note ? note.text : edit ? "Type the new name and press Save, or tap Speak and say it." : `${tick ? "Tap an item to change it. " : ""}Tap Speak to say "add milk" or "delete milk".`;
       const add = this._can(id, 1);
       return `<section class="cal lists" data-key="lists">${side}<div class="cm" data-key="lm"><div class="ch"><b>${esc(s ? this._name({ entity: id }) : "Lists")}</b>${pages > 1 ? flip("lpage", ls.page, pages, "Previous items", "More items") : ""}</div>
-        <div class="lin" data-key="lin"><input type="text" enterkeyhint="done" autocomplete="off" autocapitalize="sentences" maxlength="255" aria-label="Item to add or delete" placeholder="Type an item" ${dead ? "disabled" : ""}>
-        <button data-act="ladd" ${typed && add ? "" : "disabled"}>Add</button><button data-act="ldel" ${hits.size && del ? "" : "disabled"}>Delete</button>
-        <button data-act="lmic" class="mic ${v && v.state !== "think" ? "on" : ""}" aria-label="${v ? "Stop listening" : "Add or delete by voice"}" ${dead || v?.state === "think" ? "disabled" : ""}><ha-icon data-leaf icon="mdi:microphone"></ha-icon><span>${v ? "Stop" : "Speak"}</span></button></div>
+        <div class="lin" data-key="lin"><input type="text" enterkeyhint="done" autocomplete="off" autocapitalize="sentences" maxlength="255" aria-label="${edit ? "New name for the item" : "Item to add or delete"}" placeholder="Type an item" ${dead ? "disabled" : ""}>
+        ${edit ? `<button data-act="lsave" data-key="s" class="sv" ${typed ? "" : "disabled"}>Save</button><button data-act="lcancel" data-key="c">Cancel</button>` : `<button data-act="ladd" data-key="a" ${typed && add ? "" : "disabled"}>Add</button><button data-act="ldel" data-key="d" ${hits.size && del ? "" : "disabled"}>Delete</button>`}
+        <button data-act="lmic" data-key="m" class="mic ${v && v.state !== "think" ? "on" : ""}" aria-label="${v ? "Stop listening" : edit ? "Say the new name" : "Add, change or delete by voice"}" ${dead || v?.state === "think" ? "disabled" : ""}><ha-icon data-leaf icon="mdi:microphone"></ha-icon><span>${v ? "Stop" : "Speak"}</span></button></div>
         <div class="lnote ${v || note ? "hi" : ""}" data-key="note" role="status"><span>${esc(line)}</span>${!v && note?.undo ? '<button data-act="lundo">Undo</button>' : ""}</div>
         ${rows.length ? `<div class="lit2" data-key="grid-${id}" style="grid-template-rows:repeat(${per},58px);grid-template-columns:repeat(${cols},minmax(0,1fr))">${grid}</div>` : `<div class="sub" data-key="empty">${empty}</div>`}</div></section>`;
     }
@@ -1631,6 +1718,9 @@
         lpage: () => (this._ls.page += Number(v)),
         lside: () => (this._ls.side += Number(v)),
         ladd: () => this._listTyped("add"),
+        ledit: () => this._editStart(v),
+        lsave: () => this._editSave(),
+        lcancel: () => (this._endVoice(this._ls), this._editEnd(), (this._ls.note = null), this._draw()),
         ldel: () => this._listTyped("delete"),
         lrm: () => this._listRemove(this._ls.id, this._listItems().filter((x) => x.uid === v)),
         ldone: () => this._listDone(this._ls.id, this._listItems().filter((x) => x.uid === v)),
