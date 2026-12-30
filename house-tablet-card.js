@@ -2,7 +2,7 @@
  * Everything shown is set in the dashboard YAML; you should not need to edit this file.
  * The PIN is never stored or checked here. It is sent to Home Assistant, which checks it. */
 (() => {
-  const VERSION = "2026.12.11";
+  const VERSION = "2026.12.12";
 
   const esc = (v) =>
     String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
