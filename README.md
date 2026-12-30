@@ -227,6 +227,19 @@ Voice uses the speech-to-text of your Home Assistant voice assistant, such as Ho
           pipeline: 01abc...  # the assistant's ID
 ```
 
+### Assistant
+
+The blue microphone in the top right corner is on every page. Tap it and say what you want, such as "turn off the kitchen lights" or "is the garage door open?". Your Home Assistant voice assistant carries it out. The answer is shown on the screen and spoken if the assistant has text-to-speech.
+
+The card uses your preferred assistant if it has speech-to-text, otherwise the first one that does. Add an AI conversation agent to that assistant in Home Assistant to have it understand free-form requests. The microphone has the same requirements as on the Lists page.
+
+```yaml
+        assistant:           # optional; use "assistant: false" to hide the microphone
+          pipeline: 01abc...  # the assistant's ID
+```
+
+The assistant can control everything that is exposed to it, and it doesn't ask for the card's PINs. If you use a thermostat PIN, turn off the thermostat under **Settings > Voice assistants > Expose**.
+
 ### Security tab
 
 Add `security_tab` to show a tab with active alerts, sensor status, battery levels and cameras. The tab button shows how many alerts need attention.

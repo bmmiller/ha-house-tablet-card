@@ -509,6 +509,13 @@
   .nav button.sel{background:var(--ink);color:#12181d}
   .wide{border-radius:var(--r);background:var(--tile2);height:56px;padding:0 24px;font-weight:600;text-align:center}
   .wide.sure{background:#fff;color:#12181d}
+  .ask{position:absolute;top:15px;right:20px;z-index:5;width:58px;height:58px;border-radius:50%;background:#1f6fe0;color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.35)} .ask ha-icon{--mdc-icon-size:32px}
+  .ask.on{background:#d0271b;animation:mic 1.2s ease-in-out infinite alternate}
+  .askon .top{padding-right:92px;gap:20px} .askon .wx .wh,.askon .ring .rh{padding-right:68px} .askon .cal .ch{padding-right:74px}
+  .asay{position:absolute;top:86px;right:20px;z-index:5;width:min(560px,calc(100% - 40px));background:#f4f6f8;color:#12181d;border-radius:var(--r);padding:16px 8px 16px 20px;display:flex;gap:8px;align-items:flex-start;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+  .asay>div{flex:1;min-width:0;overflow-wrap:anywhere} .asay .sub{display:block;color:#4d5a65;font-size:17px;margin-bottom:6px} .asay b{font-size:21px;font-weight:600;line-height:1.35;display:-webkit-box;-webkit-line-clamp:12;-webkit-box-orient:vertical;overflow:hidden} .asay b.bad{color:#a81d12}
+  .asay button{width:52px;height:52px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:14px;margin:-8px 0} .asay button ha-icon{--mdc-icon-size:28px}
+  @media (prefers-reduced-motion:reduce){.ask.on{animation:none}}
   .pinp{position:absolute;inset:0;z-index:4;background:rgba(8,11,14,.93);display:flex;align-items:center;justify-content:center;padding:16px}
   .pinp>div{width:min(400px,100%);height:min(680px,100%);display:flex;flex-direction:column;gap:12px} .pinp h3{font-size:26px;text-align:center} .pinp .msg{min-height:24px;text-align:center;font-size:17px;line-height:1.25;color:var(--dim)} .pinp .msg.bad{color:var(--bad);font-weight:600}
   .pinp .pad{grid-template-rows:repeat(5,minmax(0,1fr))} .pinp .pad button{background:var(--tile2);min-height:0} .pinp .pad .go{grid-column:span 2;background:var(--ink);color:#12181d;font-size:24px;font-weight:700} .pinp .pad .small{font-size:20px} .pinp .dots{background:var(--tile);flex:none}
@@ -517,7 +524,7 @@
   @media (max-height:770px){.clock{font-size:44px}.alarm{padding:14px;gap:10px}.state ha-icon{--mdc-icon-size:36px}
     .state b{font-size:25px}.tile{padding:8px 14px;gap:4px}.tile>ha-icon{--mdc-icon-size:30px}
     .nav button{min-height:60px}.nav{padding-bottom:12px}.top{padding-top:10px}.body{gap:11px}}
-  @media (orientation:portrait){.root{grid-template-columns:1fr;grid-template-rows:minmax(420px,44%) 1fr}
+  @media (orientation:portrait){.askon .top{padding-right:24px}.root:not(.wxon) .asay{top:calc(max(420px,44%) + 12px)}.root{grid-template-columns:1fr;grid-template-rows:minmax(420px,44%) 1fr}
     .arm{grid-template-columns:repeat(3,1fr)}.arm button{flex-direction:column;justify-content:center;font-size:24px;padding:8px;gap:10px;text-align:center}
     .arm button.sure{font-size:20px}.arm button.cancel{grid-column:1/-1}
     .nav button{flex-direction:column;gap:2px;font-size:16px;padding:6px 0}}
@@ -603,6 +610,7 @@
       this._setFull(false);
       this._closeRing();
       this._closePage();
+      this._askClose();
     }
 
     /* fullscreen: true hides Home Assistant's sidebar and top bar while this card is showing.
@@ -656,6 +664,7 @@
       if (this._pinAsk && !this._pinAsk.busy && now - this._lastTouch > 30000) this._pinAsk = null;
       if (this._sure && now > this._sure.until) this._sure = null;
       if (this._ring && now - Math.max(this._ring.at, this._ring.touched) > (this._c.doorbell?.seconds || 60) * 1000) this._closeRing();
+      if (this._as && !this._as.voice && this._as.audio.paused && now > this._as.until) this._askClose();
       if (this._toast && now > this._toast.until) this._toast = null;
       if (this._check && now > this._check.until) {
         if (this._check.cancel) this._askPin();
@@ -1341,18 +1350,17 @@
     }
 
     /* Voice goes through Home Assistant's own speech-to-text, the same as Assist. */
-    async _listen() {
-      const ls = this._ls;
+    async _listen(ls, say, ask) {
       if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia || !window.AudioWorkletNode) {
-        return this._note(window.isSecureContext ? "This browser can't use the microphone." : "The microphone needs a secure (https) connection to Home Assistant.");
+        return say(window.isSecureContext ? "This browser can't use the microphone." : "The microphone needs a secure (https) connection to Home Assistant.");
       }
-      const v = (ls.voice = { state: "start", buf: [], handler: null });
+      const v = (ls.voice = { state: "start", buf: [], handler: null, say, ask });
       ls.note = null;
       const gone = () => ls.voice !== v;
       v.timer = setTimeout(() => {
         if (gone()) return;
         this._endVoice(ls);
-        this._note("I didn't hear anything. Tap the microphone to try again.");
+        say("I didn't hear anything. Tap the microphone to try again.");
       }, 30000);
       this._draw();
       try {
@@ -1370,26 +1378,29 @@
       } catch (e) {
         if (gone()) return;
         this._endVoice(ls);
-        return this._note({ NotAllowedError: "Microphone access is blocked. Allow it in the tablet's settings for this app.", NotFoundError: "No microphone was found.", NotReadableError: "Another app is using the microphone." }[e?.name] || "The microphone couldn't be started.");
+        return say({ NotAllowedError: "Microphone access is blocked. Allow it in the tablet's settings for this app.", NotFoundError: "No microphone was found.", NotReadableError: "Another app is using the microphone." }[e?.name] || "The microphone couldn't be started.");
       }
-      let pipeline = this._c.lists?.pipeline;
-      if (!pipeline) {
+      let pipeline = (ask ? this._c.assistant : this._c.lists)?.pipeline;
+      let end = "stt";
+      if (!pipeline || ask) {
         // Use the preferred assistant if it can hear, otherwise the first one that can.
         const r = await Promise.resolve(this._h.callWS({ type: "assist_pipeline/pipeline/list" })).catch(() => null);
         if (gone()) return;
         const able = (r?.pipelines || []).filter((p) => p.stt_engine);
         if (r && !able.length) {
           this._endVoice(ls);
-          return this._note("No voice assistant in Home Assistant has speech-to-text set up.");
+          return say("No voice assistant in Home Assistant has speech-to-text set up.");
         }
-        pipeline = (able.find((p) => p.id === r.preferred_pipeline) || able[0])?.id;
+        const p = able.find((x) => x.id === (pipeline || r.preferred_pipeline)) || (pipeline ? null : able[0]);
+        pipeline = pipeline || p?.id;
+        if (ask) end = p?.tts_engine ? "tts" : "intent"; // only an assistant with a voice can answer out loud
       }
       v.sub = Promise.resolve(this._h.connection.subscribeMessage((ev) => this._voiceEvent(ls, v, ev),
-        { type: "assist_pipeline/run", start_stage: "stt", end_stage: "stt", input: { sample_rate: v.ctx.sampleRate }, ...(pipeline ? { pipeline } : {}) }, { resubscribe: false }));
+        { type: "assist_pipeline/run", start_stage: "stt", end_stage: end, input: { sample_rate: v.ctx.sampleRate }, ...(pipeline ? { pipeline } : {}), ...(ask && this._talk ? { conversation_id: this._talk } : {}) }, { resubscribe: false }));
       v.sub.catch((e) => {
         if (gone()) return;
         this._endVoice(ls);
-        this._note(`Voice didn't work: ${e?.message || "Home Assistant refused it"}`);
+        say(`Voice didn't work: ${e?.message || "Home Assistant refused it"}`);
       });
     }
     _sendAudio(v, chunk) {
@@ -1411,15 +1422,16 @@
         v.buf.splice(0).forEach((c) => this._sendAudio(v, c));
         if (v.finish) this._endVoice(ls, true);
       } else if (ev.type === "stt-vad-end") this._endVoice(ls, true);
+      else if (v.ask && ["stt-end", "intent-end", "tts-end", "run-end", "error"].includes(ev.type)) this._askEvent(ls, v, ev);
       else if (ev.type === "stt-end") {
         this._endVoice(ls);
         this._heard(ev.data?.stt_output?.text || "");
       } else if (ev.type === "error") {
         this._endVoice(ls);
-        this._note(ev.data?.code === "stt-no-text-recognized" ? "I didn't catch that. Tap the microphone to try again." : `Voice didn't work: ${ev.data?.message || "unknown error"}`);
+        v.say(ev.data?.code === "stt-no-text-recognized" ? "I didn't catch that. Tap the microphone to try again." : `Voice didn't work: ${ev.data?.message || "unknown error"}`);
       } else if (ev.type === "run-end") {
         this._endVoice(ls);
-        this._note("I didn't catch that. Tap the microphone to try again.");
+        v.say("I didn't catch that. Tap the microphone to try again.");
       }
       this._lastTouch = Date.now();
       this._draw();
@@ -1442,6 +1454,71 @@
       clearTimeout(v.timer);
       v.sub?.then((stop) => stop?.()).catch(() => {});
       ls.voice = null;
+    }
+    /* ---------- the assistant ---------- */
+    _askOn() {
+      const parts = this._h.config?.components;
+      return this._c.assistant !== false && (!parts || parts.includes("assist_pipeline"));
+    }
+    _askTap() {
+      const old = this._as;
+      if (old?.voice && old.voice.state !== "think") return this._endVoice(old, true);
+      const busy = !!old?.voice;
+      this._askClose();
+      if (busy) return; // a tap while it is thinking calls it off
+      if (this._ls?.voice) this._endVoice(this._ls);
+      const a = (this._as = { heard: "", said: "", until: 0, audio: new Audio() });
+      a.audio.onended = () => (a.until = Math.max(a.until, Date.now() + 5000));
+      this._listen(a, (text) => {
+        if (this._as === a) this._askSay(a, text, true);
+      }, true);
+    }
+    _askSay(a, text, bad) {
+      Object.assign(a, { said: text, bad: !!bad, until: Date.now() + Math.max(10000, text.length * 70) });
+      this._draw();
+    }
+    _askClose() {
+      const a = this._as;
+      if (!a) return;
+      this._as = null;
+      this._endVoice(a);
+      a.audio.pause();
+    }
+    _askEvent(a, v, ev) {
+      const d = ev.data || {};
+      if (ev.type === "stt-end") {
+        a.heard = d.stt_output?.text?.trim() || "";
+        v.ended = true; // it has heard enough
+        this._endVoice(a, true);
+        clearTimeout(v.timer);
+        v.timer = setTimeout(() => {
+          if (a.voice !== v) return;
+          this._endVoice(a);
+          if (!a.said) v.say("The assistant took too long to answer.");
+          this._draw();
+        }, 60000);
+      } else if (ev.type === "intent-end") {
+        const o = d.intent_output || {};
+        this._talk = o.conversation_id || null; // so a follow-up question makes sense to it
+        this._askSay(a, o.response?.speech?.plain?.speech?.trim() || "Done.", o.response?.response_type === "error");
+      } else if (ev.type === "tts-end") {
+        const url = d.tts_output?.url;
+        if (!url) return;
+        a.audio.src = this._h.hassUrl?.(url) || url;
+        a.audio.play()?.catch?.(() => {}); // the words are on screen either way
+      } else {
+        this._endVoice(a);
+        if (a.said) return;
+        v.say(ev.type === "run-end" || d.code === "stt-no-text-recognized" ? "I didn't catch that. Tap the microphone to try again." : `The assistant didn't work: ${d.message || "unknown error"}`);
+      }
+    }
+    _askView() {
+      const a = this._as;
+      const v = a?.voice;
+      const live = v && v.state !== "think";
+      const line = !v || a.said ? "" : { start: "Starting the microphone\u2026", listen: "Listening\u2026", think: "Thinking\u2026" }[v.state];
+      return `<button class="ask ${live ? "on" : ""}" data-key="ask" data-act="ask" aria-label="${live ? "Stop listening" : v ? "Cancel" : "Speak to the assistant"}"><ha-icon data-leaf icon="mdi:${live ? "stop" : "microphone"}"></ha-icon></button>` +
+        (a ? `<section class="asay" data-key="asay" role="status"><div>${a.heard ? `<span class="sub">"${esc(a.heard)}"</span>` : ""}<b class="${a.bad ? "bad" : ""}">${esc(line || a.said)}</b></div><button data-act="askclose" aria-label="Close"><ha-icon data-leaf icon="mdi:close"></ha-icon></button></section>` : "");
     }
     async _heard(text) {
       const ls = this._ls;
@@ -1725,7 +1802,9 @@
         lrm: () => this._listRemove(this._ls.id, this._listItems().filter((x) => x.uid === v)),
         ldone: () => this._listDone(this._ls.id, this._listItems().filter((x) => x.uid === v)),
         lundo: () => this._listUndo(),
-        lmic: () => (this._ls.voice ? this._endVoice(this._ls, true) : this._listen()),
+        lmic: () => (this._ls.voice ? this._endVoice(this._ls, true) : (this._askClose(), this._listen(this._ls, (text) => this._note(text)))),
+        ask: () => this._askTap(),
+        askclose: () => this._askClose(),
         calview: () => (this._cal.view = v),
         calnav: () => this._calMove(Number(v)),
         calnow: () => (this._cal.date = addDays(new Date(), 0)),
@@ -1989,14 +2068,16 @@
       const urgent = this._c.security_tab ? this._alerts().filter((x) => x.level > 1).length : 0;
       const t = document.createElement("template");
       this._root.classList.toggle("wxon", !!(this._wx || this._cal || this._ls));
+      const ask = this._askOn();
+      this._root.classList.toggle("askon", ask);
       this._sky.style.inset = this._wx ? "0" : ""; // the sky covers the alarm side too while the forecast is open
-      t.innerHTML = this._ls ? this._listPage() : this._cal ? this._calPage() : this._wx ? this._wxPage() :
+      t.innerHTML = (this._ls ? this._listPage() : this._cal ? this._calPage() : this._wx ? this._wxPage() :
         this._alarm() +
         `<main class="main">${this._top()}<div class="body" data-key="${this._tab}${this._room ?? ""}">${this[`_t_${this._tab}`]()}</div>
         <nav class="nav">${this._tabs().map(([k, n, i]) =>
           `<button data-act="tab" data-v="${k}" class="${k === this._tab ? "sel" : ""}"><ha-icon data-leaf icon="${i}"></ha-icon><span>${n}</span>${k === "security" && urgent ? `<span class="badge" aria-label="${urgent} alerts">${urgent}</span>` : ""}</button>`).join("")}</nav>${this._ring ? this._ringView() : ""}</main>` +
         (this._pinAsk ? this._pinPage() : "") +
-        (this._toast ? `<div class="toast" role="alert">${esc(this._toast.text)}</div>` : "");
+        (this._toast ? `<div class="toast" role="alert">${esc(this._toast.text)}</div>` : "")) + (ask ? this._askView() : "");
       morph(this._root, t.content);
       this._weather();
       this._ringLive();
@@ -2245,7 +2326,7 @@
 
     /* One circle per person: in color with a house while home, gray while away. */
     _people(people) {
-      const room = (this._w - (this._w > 760 ? 590 : 500)) / people.length; // what the clock, date and weather leave
+      const room = (this._w - (this._w > 760 ? 590 : 500) - (this._askOn() && this.clientWidth > this.clientHeight ? 48 : 0)) / people.length; // what the clock, date and weather leave
       const size = room >= 59 ? "" : "bare";
       return `<div class="ppl ${size}" data-key="ppl" style="--pw:${Math.round(Math.max(24, Math.min(42, room)))}px">${people.map((p, i) => {
         const s = p.entity && this._s(p.entity);
