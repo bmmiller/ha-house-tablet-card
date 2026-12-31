@@ -313,6 +313,8 @@ Items can be lights, fans, switches, humidifiers, locks, covers, thermostats, me
 
 To show another card in this tab instead of the buttons, such as a floor plan, add its settings as `rooms_card`. It fills the whole tab. If you also have `rooms`, an **All devices** button at the bottom opens the list of rooms.
 
+The other card can open one of your `rooms` by sending an `open-room` event with `detail: { room: "kitchen" }`. It must bubble and be composed. The card looks for a room with that name, or with that value in `card_room`, which can be a list.
+
 ```yaml
         rooms_card:
           type: custom:my-floor-plan-card   # any card that is already installed

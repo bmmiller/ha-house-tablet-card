@@ -2781,6 +2781,17 @@
           this._guest = null;
           this._draw();
         }, { once: true });
+        // The card can ask for one of the rooms below it, by its own name for that room.
+        g.el.addEventListener("open-room", (e) => {
+          const { room, name } = e.detail || {};
+          const i = (this._c.rooms || []).findIndex((x) => [].concat(x.card_room ?? x.name).some((n) => n === room || n === name));
+          if (i < 0) return;
+          e.preventDefault();
+          e.stopPropagation();
+          this._room = i;
+          this._page = {};
+          this._draw();
+        });
         this._draw();
       } catch (e) {
         console.error("House tablet card: the Rooms tab card didn't load.", e);
