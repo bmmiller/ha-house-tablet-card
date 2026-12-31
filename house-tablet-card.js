@@ -1835,6 +1835,7 @@
       const go = {
         tab: () => {
           this._tab = v;
+          if (this._guest?.bad) this._guest = null;
           this._room = null;
           this._all = false;
           this._page = {};
@@ -1852,6 +1853,7 @@
         },
         roomlist: () => {
           this._all = v === "1";
+          if (!this._all && this._guest?.bad) this._guest = null;
           this._room = null;
           this._page = {};
         },
@@ -2744,12 +2746,30 @@
       if (!box) return;
       if (!this._guest) this._makeGuest(cfg, (this._guest = { key }));
       const el = this._guest.el;
+      if (this._guest.bad) box.textContent = "This card didn't load. Tap Rooms to try again.";
       if (!el) return;
       el.hass = this._h;
       if (el.parentNode !== box) box.replaceChildren(el);
     }
+    /* A private card can be kept as text in a dashboard, which Home Assistant only sends after a login.
+     * Files in its www folder can be opened by anyone who knows the address. */
+    async _guestCode(cfg) {
+      const from = this._c.rooms_card_code;
+      const tag = String(cfg.type || "").replace(/^custom:/, "");
+      if (!from || customElements.get(tag)) return;
+      const d = await this._h.callWS({ type: "lovelace/config", url_path: from, force: false });
+      const code = (d.views || []).flatMap((v) => v.cards || []).find((c) => typeof c.code === "string")?.code;
+      if (!code) throw new Error(`No code in the dashboard ${from}`);
+      const url = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+      try {
+        await import(url);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
     async _makeGuest(cfg, g) {
       try {
+        await this._guestCode(cfg);
         const helpers = await window.loadCardHelpers();
         if (this._guest !== g) return;
         g.el = helpers.createCardElement(cfg);
@@ -2762,8 +2782,11 @@
           this._draw();
         }, { once: true });
         this._draw();
-      } catch (_) {
-        if (this._guest === g) this._all = true; // the list of rooms still works
+      } catch (e) {
+        console.error("House tablet card: the Rooms tab card didn't load.", e);
+        if (this._guest !== g) return;
+        g.bad = true; // opening the tab again tries again
+        if (this._tab === "rooms") this._all = true; // the list of rooms still works
         this._draw();
       }
     }

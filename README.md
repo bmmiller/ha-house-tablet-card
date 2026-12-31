@@ -318,6 +318,31 @@ To show another card in this tab instead of the buttons, such as a floor plan, a
           type: custom:my-floor-plan-card   # any card that is already installed
 ```
 
+#### Keep a private card behind the login
+
+Home Assistant serves files in its `www` folder without a login. If your card shows something private, such as the layout of your home, keep its code in a dashboard instead. Dashboards are only sent to people who are logged in.
+
+1. In **Settings > Dashboards**, add a new dashboard from scratch, with **Show in sidebar** off.
+2. Open it, choose **Edit**, then **Raw configuration editor**, and paste this, with the card's JavaScript indented under `code`:
+
+   ```yaml
+   views:
+     - title: Card code
+       cards:
+         - type: markdown
+           content: This dashboard holds the code of a card.
+           code: |
+             // the card's JavaScript goes here
+   ```
+
+3. Add the dashboard's address to the tablet card, next to `rooms_card`:
+
+   ```yaml
+        rooms_card_code: my-card-code
+   ```
+
+Everyone with a login to your Home Assistant can still read it. Don't add the card as a dashboard resource as well.
+
 ### Options
 
 | Option | Where | What it does |
