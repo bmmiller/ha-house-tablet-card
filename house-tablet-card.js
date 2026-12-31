@@ -2162,6 +2162,7 @@
         (this._toast ? `<div class="toast" role="alert">${esc(this._toast.text)}</div>` : "")) + (ask ? this._askView() : "");
       morph(this._root, t.content);
       this._weather();
+      this._moon();
       this._ringLive();
       // Nothing scrolls: every tab is laid out for the space it really has.
       const body = this._root.querySelector(".body");
@@ -2173,6 +2174,19 @@
         this._ht = h;
         this._draw(true);
       }
+    }
+
+    /* Keep the moon in the gap between the people and the weather, so it never sits behind a name. */
+    _moon() {
+      const moon = !this._sky.hidden && this._sky.querySelector(".moon");
+      if (!moon) return;
+      const left = this._root.querySelector(".top .ppl");
+      const right = this._root.querySelector(".top .r");
+      if (!left || !right) return moon.removeAttribute("style"); // the forecast page has open sky
+      const a = left.getBoundingClientRect().right;
+      const gap = right.getBoundingClientRect().left - a;
+      const d = Math.min(74, Math.floor(gap - 10));
+      moon.style.cssText = d < 36 ? "display:none" : `left:${Math.round(a + (gap - d) / 2 - this._sky.getBoundingClientRect().left)}px;top:${Math.round(51 - d / 2)}px;width:${d}px;height:${d}px`;
     }
 
     /* Animated sky behind the Home tab. It is rebuilt only when the weather or day/night changes. */
