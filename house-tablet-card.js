@@ -2,6 +2,8 @@
  * Everything shown is set in the dashboard YAML; you should not need to edit this file.
  * The PIN is never stored or checked here. It is sent to Home Assistant, which checks it. */
 (() => {
+  // Starts Google's assistant (Gemini on current Android versions), already listening.
+  const GOOGLE = "intent:#Intent;action=android.intent.action.VOICE_COMMAND;package=com.google.android.googlequicksearchbox;end";
   const VERSION = "2026.12.12";
 
   const esc = (v) =>
@@ -1470,10 +1472,22 @@
     }
     /* ---------- the assistant ---------- */
     _askOn() {
+      if (this._askLink()) return true;
       const parts = this._h.config?.components;
       return this._c.assistant !== false && (!parts || parts.includes("assist_pipeline"));
     }
+    /* The microphone can start the tablet's own assistant instead of Home Assistant's. */
+    _askLink() {
+      const a = this._c.assistant;
+      if (a === "google") return GOOGLE;
+      return typeof a?.open === "string" && /^(intent:|app:\/\/)/.test(a.open) ? a.open : "";
+    }
     _askTap() {
+      const link = this._askLink();
+      if (link) {
+        if (this._ls?.voice) this._endVoice(this._ls); // only one of them can use the microphone
+        return this._launch(link, "If the assistant didn't open, check that it's set up on this tablet and that this browser may open other apps.");
+      }
       const old = this._as;
       if (old?.voice && old.voice.state !== "think") return this._endVoice(old, true);
       const busy = !!old?.voice;
@@ -1667,12 +1681,21 @@
       if (!app || !this._ring) return;
       this._ring.sound = false; // or the doorbell would be heard twice, and echo
       this._ring.touched = Date.now();
-      if (window.fully?.startApplication) window.fully.startApplication(app);
-      else if (window.externalApp || window.externalAppV2) this._goTo(`app://${app}`);
-      else this._goTo(`intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=${app};end`);
+      const inApp = window.externalApp || window.externalAppV2;
+      this._launch(
+        inApp ? `app://${app}` : `intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=${app};end`,
+        "The app didn't open. Check that it's installed and that this browser may open other apps.",
+        app
+      );
+    }
+    /* Leave for another Android app. If this page still has the screen a moment later, say so. */
+    _launch(url, failed, app) {
+      if (app && window.fully?.startApplication) window.fully.startApplication(app);
+      else if (url.startsWith("intent:") && window.fully?.startIntent) window.fully.startIntent(url);
+      else this._goTo(url);
       clearTimeout(this._talkT);
       this._talkT = setTimeout(() => {
-        if (document.visibilityState === "visible" && document.hasFocus()) this._say("The app didn't open. Check that it's installed and that this browser may open other apps.");
+        if (document.visibilityState === "visible" && document.hasFocus()) this._say(failed);
       }, 4000);
     }
     _goTo(url) {

@@ -246,6 +246,20 @@ The card uses your preferred assistant if it has speech-to-text, otherwise the f
 
 The assistant can control everything that is exposed to it, and it doesn't ask for the card's PINs. If you use a thermostat PIN, turn off the thermostat under **Settings > Voice assistants > Expose**.
 
+#### Use Google instead
+
+On an Android tablet, the microphone can start Google's assistant (Gemini on current Android versions) instead of Home Assistant's:
+
+```yaml
+        assistant: google
+```
+
+- To control your home, link Home Assistant to Google Home and sign in to the tablet with an account that belongs to that home. Google then decides what it can control, not the card.
+- In Fully Kiosk Browser, turn on **Web Content > Open Other URL Schemes**. If you use its Kiosk Mode, also add `com.google.android.googlequicksearchbox` and `com.google.android.apps.bard` to **Kiosk Mode > App Whitelist**.
+- The Lists page still uses Home Assistant's speech-to-text.
+
+To start a different assistant, give its Android link: `assistant: { open: "intent:#Intent;action=android.intent.action.ASSIST;end" }`.
+
 ### Security tab
 
 Add `security_tab` to show a tab with the alarm, active alerts, sensor status, battery levels and cameras. The tab button shows how many alerts need attention.
