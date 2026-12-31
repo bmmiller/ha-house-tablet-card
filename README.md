@@ -84,6 +84,7 @@ views:
           entity: climate.thermostat
           humidifiers:   # optional; humidifiers and dehumidifiers
             - { entity: humidifier.whole_house, name: Humidifier }
+            - { entity: humidifier.basement, name: Dehumidifier, power: sensor.dehumidifier_power, running_above: 200 }
           rooms:
             - { entity: sensor.kitchen_temperature, name: Kitchen }
           fans:
@@ -154,6 +155,8 @@ Tap the weather in the top corner for a full-screen forecast with current condit
 The Climate tab has a large thermostat like Home Assistant's own: the target on a dial, the current temperature, minus and plus, and buttons for the modes your thermostat offers. **Auto** is Home Assistant's heat/cool mode. It has two targets: tap **Heat to** or **Cool to**, then use minus and plus. **Off** needs a second tap.
 
 While the system is heating, every thermostat tile turns orange with flames. While it is cooling, the tile turns blue with a spinning fan. This follows what the equipment is doing, not the selected mode, so a thermostat set to Heat stays dark while it is idle. The animation stops if the device asks for reduced motion.
+
+A humidifier's tile turns blue with dripping water while it is running, and a dehumidifier's turns sand-colored with drops drying up. Some devices don't tell Home Assistant whether they are running or only switched on. For those, the card compares the current humidity with the target. For an exact answer, plug the device into a power meter and add its sensor as `power`, with `running_above` set to a wattage between its fan alone and its full power.
 
 Set `name` under `climate` to change the heading from "Thermostat". Room sensors are shown as small readouts.
 
@@ -318,6 +321,7 @@ Items can be lights, fans, switches, humidifiers, locks, covers, thermostats, me
 | `warn: false` | `security` | Ignored by the open-door check when arming |
 | `chip: false` | `security` | Checked when arming, but not shown |
 | `min`, `max`, `step` | `climate.humidifiers` | Limits and step for the target humidity. Defaults come from the device, with steps of 5 if it gives none |
+| `power`, `running_above` | `climate.humidifiers` | Power sensor that tells when the device is running, and the watts it must be above (default 20) |
 | `show_when` | `favorites` | Shows the button only while this entity is `on` |
 | `action: all_off` | `favorites` | Turns off every light in the `lights` list |
 

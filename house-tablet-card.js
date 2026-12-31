@@ -113,7 +113,14 @@
   const FLAMES = [[-3, 62, 1.3], [9, 92, 1.7], [22, 58, 1.1], [34, 78, 1.5], [47, 54, 1.2], [59, 88, 1.8], [72, 60, 1.25], [84, 96, 1.6], [96, 58, 1.15]];
   const FLAME = '<path d="M10 0C12 6 19 10 19 19A9 9 0 0 1 1 19C1 14 4 12 5 8C7 9 8 11 8 13C10 9 11 5 10 0Z"/><path class="in" d="M10 13C11 16 14 18 14 22A4 5 0 0 1 6 22C6 19 9 17 10 13Z"/>';
   const FAN = [0, 90, 180, 270].map((r) => `<path transform="rotate(${r} 50 50)" d="M50 45C41 36 38 16 50 5C63 3 71 15 65 27C61 35 54 38 53 46Z"/>`).join("") + '<circle cx="50" cy="50" r="7"/>';
+  const DROP = '<svg viewBox="0 0 10 15"><path d="M5 0C6 4 10 7 10 10.5A5 4.5 0 0 1 0 10.5C0 7 4 4 5 0Z"/></svg>';
+  // Drops falling from the top edge of a tile: left %, seconds, size.
+  const DRIPS = [[4, 2.6, 0.9], [13, 3.3, 1.2], [23, 2.3, 0.8], [34, 3, 1.1], [45, 2.5, 0.85], [56, 3.5, 1.25], [67, 2.7, 0.95], [78, 3.1, 1.15], [89, 2.4, 0.8], [96, 3.4, 1]];
+  // Drops drying up along the bottom edge, each with a curl of vapor: left %, seconds, size.
+  const DRYING = [[5, 4.2, 1], [17, 3.6, 0.8], [29, 4.6, 1.15], [41, 3.8, 0.9], [53, 4.4, 1.05], [65, 3.5, 0.8], [77, 4.7, 1.1], [90, 4, 0.95]];
   const FX = {
+    humid: `<i class="fx fxw" data-key="fx-wet" data-leaf aria-hidden="true">${DRIPS.map(([x, s, z], i) => `<s style="left:${x}%;--s:${s}s;--o:-${(i * 0.83).toFixed(2)}s;--z:${z};--y:${(i * 37) % 70}%">${DROP}</s><u style="left:${x}%;--s:${s}s;--o:-${(i * 0.83).toFixed(2)}s"></u>`).join("")}</i>`,
+    arid: `<i class="fx fxd" data-key="fx-dry" data-leaf aria-hidden="true">${DRYING.map(([x, s, z], i) => `<s style="left:${x}%;--s:${s}s;--o:-${(i * 1.13).toFixed(2)}s;--z:${z}">${DROP}<svg class="v" viewBox="0 0 12 32"><path d="M6 32C-1 26 13 21 6 15S1 6 6 0"/></svg></s>`).join("")}</i>`,
     hot: `<i class="fx" data-key="fx-hot" data-leaf aria-hidden="true">${FLAMES.map(([x, h, s], i) => `<svg viewBox="0 0 20 28" style="left:${x}%;height:${h}%;animation-duration:${s}s;animation-delay:-${i * 0.37}s">${FLAME}</svg>`).join("")}</i>`,
     cold: `<i class="fx" data-key="fx-cold" data-leaf aria-hidden="true"><svg class="fan" viewBox="0 0 100 100">${FAN}</svg>${[14, 32, 50, 68, 86].map((y, i) => `<u style="top:${y}%;animation-duration:${1.9 + (i % 3) * 0.5}s;animation-delay:-${i * 0.8}s"></u>`).join("")}</i>`,
   };
@@ -380,7 +387,22 @@
   @keyframes flick{0%{transform:translateX(-50%) scale(1,.82) skewX(-3deg)}45%{transform:translateX(-50%) scale(.93,1.04) skewX(3deg)}100%{transform:translateX(-50%) scale(1.05,.92) skewX(-1deg)}}
   @keyframes spin{from{transform:translateX(-50%) rotate(0)}to{transform:translateX(-50%) rotate(360deg)}} @keyframes spin2{to{transform:rotate(360deg)}} .hvac .fx .fan{animation-name:spin2}
   @keyframes wind{from{transform:translateX(-110%);opacity:0}30%{opacity:.8}to{transform:translateX(320%);opacity:0}}
-  @media (prefers-reduced-motion:reduce){.fx svg,.fx u{animation:none!important} .fx u{display:none}}
+  .humid{background:linear-gradient(#0a4f66,#0c7090)!important;color:#fff} .arid{background:linear-gradient(#5c4310,#856222)!important;color:#fff}
+  .humid,.arid{position:relative} .humid>*,.arid>*{position:relative} .humid .sub,.arid .sub{color:#fff!important} .humid .t,.arid .t{text-shadow:0 1px 4px rgba(0,0,0,.6)}
+  .humid button:not(.t):not(.on),.arid button:not(.t):not(.on){background:rgba(0,0,0,.28)}
+  .fxw::before{content:"";position:absolute;inset:0 0 auto;height:8px;background:linear-gradient(rgba(190,238,255,.6),transparent)}
+  .fx s{position:absolute;top:0;height:100%;width:0;text-decoration:none}
+  .fx s svg{bottom:auto;left:0;width:calc(11px*var(--z));height:calc(17px*var(--z));margin-left:calc(-5.5px*var(--z));opacity:.8}
+  .fxw s{animation:drip var(--s) var(--o) infinite} .fxw s svg{top:0;fill:#bdeeff;transform:none;transform-origin:50% 0;animation:swell var(--s) var(--o) infinite}
+  .fxw u{top:auto;bottom:2px;width:26px;height:6px;margin-left:-13px;border-radius:50%;background:none;border:2px solid #bdeeff;opacity:0;animation:splash var(--s) var(--o) infinite}
+  .fxd s svg{top:auto;bottom:3px;fill:#a9dcf0;transform:none;transform-origin:50% 100%;animation:shrivel var(--s) var(--o) infinite}
+  .fxd s svg.v{bottom:0;width:14px;height:36px;margin-left:-7px;fill:none;stroke:#ffeec2;stroke-width:2.4;stroke-linecap:round;opacity:0;animation:vapor var(--s) var(--o) infinite}
+  @keyframes drip{0%,38%{transform:translateY(0);animation-timing-function:cubic-bezier(.55,0,.9,.55)}84%,to{transform:translateY(calc(100% - 12px))}}
+  @keyframes swell{0%{transform:scale(.1)}38%{transform:scale(1)}83%{opacity:.8}86%,to{transform:scale(1);opacity:0}}
+  @keyframes splash{0%,82%{transform:scale(.2);opacity:0}86%{opacity:.8}to{transform:scale(1);opacity:0}}
+  @keyframes shrivel{0%{transform:scale(0)}14%{transform:scale(1);opacity:.85}30%{transform:scale(1)}85%,to{transform:scale(0);opacity:.3}}
+  @keyframes vapor{0%,22%{transform:translateY(20%) scaleX(.8);opacity:0}45%{opacity:.75}to{transform:translateY(-110%) scaleX(1.25);opacity:0}}
+  @media (prefers-reduced-motion:reduce){.fx svg,.fx s,.fx u{animation:none!important} .fx u{display:none} .fxw s{transform:translateY(var(--y))} .fxd s svg.v{opacity:.5}}
   .cwrap{display:grid;grid-template-columns:var(--hw) minmax(0,1fr);gap:12px} .cwrap.tall{grid-template-columns:minmax(0,1fr);grid-template-rows:var(--hh) minmax(0,1fr)}
   .cside{display:flex;flex-direction:column;gap:12px;min-width:0;min-height:0} .cside>*{flex:none}
   .cside .slim:not(.row) .tile{padding:8px 14px;gap:2px} .cside .slim:not(.row) .tile>ha-icon{--mdc-icon-size:32px} .cside .slim .tile b{font-size:17px;line-height:1.15}
@@ -2791,6 +2813,16 @@
           { title: "Fans", tiles: fans },
         ], left);
     }
+    /* Is a humidifier that is switched on really working now? Many never say, so a power meter can tell,
+     * and otherwise it is worked out from the humidity. Null if there is no way to know. */
+    _humWorks(it, s, dry, set) {
+      const a = s.attributes;
+      const watts = Number.parseFloat(this._s(it.power)?.state);
+      if (it.power && Number.isFinite(watts)) return watts > (it.running_above ?? 20);
+      if (a.action) return a.action === "humidifying" || a.action === "drying";
+      if (a.current_humidity == null || set == null) return null;
+      return dry ? a.current_humidity > set : a.current_humidity < set;
+    }
     /* Humidifier or dehumidifier: power, current humidity, target. */
     _humTile(it) {
       const id = it.entity;
@@ -2806,11 +2838,12 @@
       const wait = this._target[id];
       const set = wait?.v ?? a.humidity;
       const { min, max } = this._humRange(id);
-      const doing = !on ? "off" : { humidifying: "running", drying: "running", idle: "idle" }[a.action] || "on";
+      const works = on && this._humWorks(it, s, dry, set);
+      const doing = !on ? "off" : works ? "running" : works === false ? "idle" : "on";
       const now = a.current_humidity != null ? `Now ${Math.round(a.current_humidity)}%, ${doing}` : doing[0].toUpperCase() + doing.slice(1);
       const dis = dead || !on || set == null ? "disabled" : "";
       const name = esc(this._name(it));
-      return `<div class="tile hum" data-key="hum-${id}"><button class="pw ${on ? "on" : ""}" data-act="humpower" data-v="${id}" aria-pressed="${on}" aria-label="${name} power" ${dead ? "disabled" : ""}><ha-icon data-leaf icon="mdi:power"></ha-icon></button>
+      return `<div class="tile hum ${works ? (dry ? "arid" : "humid") : ""}" data-key="hum-${id}">${works ? FX[dry ? "arid" : "humid"] : ""}<button class="pw ${on ? "on" : ""}" data-act="humpower" data-v="${id}" aria-pressed="${on}" aria-label="${name} power" ${dead ? "disabled" : ""}><ha-icon data-leaf icon="mdi:power"></ha-icon></button>
         <button class="t" data-act="more" data-v="${id}"><b>${name}</b><span class="sub">${dead ? "Offline" : wait ? `Changing to ${wait.v}%\u2026` : now}</span></button>
         <button data-act="hum" data-v="${id}" data-d="-1" class="${set <= min ? "lim" : ""}" aria-label="${name} target down" ${dis}>\u2212</button><strong>${dead || set == null ? "\u2013" : `${Math.round(set)}%`}</strong><button data-act="hum" data-v="${id}" data-d="1" class="${set >= max ? "lim" : ""}" aria-label="${name} target up" ${dis}>+</button></div>`;
     }
