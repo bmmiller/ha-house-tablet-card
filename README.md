@@ -311,6 +311,13 @@ Add `rooms` to show a button for each room. Tap one to see everything in it.
 
 Items can be lights, fans, switches, humidifiers, locks, covers, thermostats, media players, sensors, binary sensors or events. `battery`, `alarms` and `type` work here too.
 
+To show another card in this tab instead of the buttons, such as a floor plan, add its settings as `rooms_card`. It fills the whole tab. If you also have `rooms`, an **All devices** button at the bottom opens the list of rooms.
+
+```yaml
+        rooms_card:
+          type: custom:my-floor-plan-card   # any card that is already installed
+```
+
 ### Options
 
 | Option | Where | What it does |

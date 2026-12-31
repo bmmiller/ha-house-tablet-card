@@ -360,6 +360,10 @@
   .alerts>div>span{min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .alerts>.l1,.alerts>.l2{background:var(--lit);color:var(--lit-ink)} .alerts>.l3{background:#b3170f}
   .room b{font-size:22px!important} .room .on{color:var(--lit)!important;font-weight:600}
+  .rwrap{position:relative;isolation:isolate;border-radius:var(--r);overflow:hidden}
+  .rcard{position:absolute;inset:0;overflow:hidden;--primary-text-color:var(--ink);--secondary-text-color:var(--dim);--card-background-color:var(--tile);--ha-card-background:var(--tile);--divider-color:#3a4650;--ha-card-border-width:0;--ha-card-border-radius:var(--r);--ha-card-box-shadow:none;color:var(--ink)}
+  .rcard>*{display:block;height:100%}
+  .rall{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:1;height:48px;padding:0 20px;border-radius:24px;background:var(--tile2);display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600;white-space:nowrap}
   .rhead{display:flex;align-items:center;gap:18px;height:60px}
   .rhead button{height:60px;border-radius:14px;background:var(--tile2);padding:0 20px;display:flex;align-items:center;gap:8px;font-weight:600;white-space:nowrap}
   .rhead button.sure{background:#fff;color:#12181d}
@@ -577,6 +581,7 @@
       this._modes = {};
       this._side = {};
       this._room = null;
+      this._all = false; // the list of rooms, when rooms_card takes its place
       this._page = {};
       this._w = 900;
       this._ht = 560;
@@ -692,6 +697,7 @@
         this._closePage();
         this._tab = "home";
         this._room = null;
+        this._all = false;
         this._page = {};
       }
       if (this._cal?.side && now - this._lastTouch > 20000) this._cal.side = false;
@@ -1830,6 +1836,7 @@
         tab: () => {
           this._tab = v;
           this._room = null;
+          this._all = false;
           this._page = {};
         },
         back: () => (this._pin = this._pin.slice(0, -1)),
@@ -1841,6 +1848,11 @@
         cancel: () => this._cancel(),
         room: () => {
           this._room = v === "" ? null : Number(v);
+          this._page = {};
+        },
+        roomlist: () => {
+          this._all = v === "1";
+          this._room = null;
           this._page = {};
         },
         page: () => (this._page[v] = (this._page[v] || 0) + Number(b.dataset.d)),
@@ -2142,7 +2154,7 @@
     /* ---------- drawing ---------- */
     _tabs() {
       const c = this._c;
-      return TABS.filter(([k]) => (k === "security" ? c.security_tab : k === "rooms" ? c.rooms?.length : true));
+      return TABS.filter(([k]) => (k === "security" ? c.security_tab : k === "rooms" ? c.rooms?.length || c.rooms_card : true));
     }
     _draw(again) {
       if (!this._h || !this._c) return;
@@ -2155,7 +2167,7 @@
       this._sky.style.inset = this._wx || !side ? "0" : ""; // the sky covers the alarm side too while the forecast is open
       t.innerHTML = (this._ls ? this._listPage() : this._cal ? this._calPage() : this._wx ? this._wxPage() :
         (side ? this._alarm() : "") +
-        `<main class="main">${this._top()}<div class="body" data-key="${this._tab}${this._room ?? ""}">${this[`_t_${this._tab}`]()}</div>
+        `<main class="main">${this._top()}<div class="body" data-key="${this._tab}${this._room ?? ""}${this._all ? "all" : ""}">${this[`_t_${this._tab}`]()}</div>
         <nav class="nav">${this._tabs().map(([k, n, i]) =>
           `<button data-act="tab" data-v="${k}" class="${k === this._tab ? "sel" : ""}"><ha-icon data-leaf icon="${i}"></ha-icon><span>${n}</span>${k === "security" && urgent ? `<span class="badge" aria-label="${urgent} alerts">${urgent}</span>` : ""}</button>`).join("")}</nav>${this._ring ? this._ringView() : ""}</main>` +
         (this._pinAsk ? this._pinPage() : "") +
@@ -2164,6 +2176,7 @@
       this._weather();
       this._moon();
       this._ringLive();
+      this._roomsCard();
       // Nothing scrolls: every tab is laid out for the space it really has.
       const body = this._root.querySelector(".body");
       if (!body) return; // the forecast page sizes itself
@@ -2281,6 +2294,7 @@
       if (!this._solo() || this._tab === "security") return;
       this._tab = "security";
       this._room = null;
+      this._all = false;
       this._page = {};
     }
     _armButtons() {
@@ -2718,17 +2732,56 @@
       const v = parseFloat(this._s(id)?.state);
       return Number.isFinite(v) ? `${Math.round(v)}\u00b0` : "";
     }
+    /* Another Lovelace card shown in the Rooms tab. Home Assistant creates it, and it is kept while other tabs are open. */
+    _roomsCard() {
+      const cfg = this._c.rooms_card;
+      const key = cfg ? JSON.stringify(cfg) : "";
+      if (this._guest && this._guest.key !== key) {
+        this._guest.el?.remove();
+        this._guest = null;
+      }
+      const box = cfg && this._root.querySelector(".rcard");
+      if (!box) return;
+      if (!this._guest) this._makeGuest(cfg, (this._guest = { key }));
+      const el = this._guest.el;
+      if (!el) return;
+      el.hass = this._h;
+      if (el.parentNode !== box) box.replaceChildren(el);
+    }
+    async _makeGuest(cfg, g) {
+      try {
+        const helpers = await window.loadCardHelpers();
+        if (this._guest !== g) return;
+        g.el = helpers.createCardElement(cfg);
+        // Sent when the card's own file finishes loading after this one.
+        g.el.addEventListener("ll-rebuild", (e) => {
+          e.stopPropagation();
+          if (this._guest !== g) return;
+          g.el.remove();
+          this._guest = null;
+          this._draw();
+        }, { once: true });
+        this._draw();
+      } catch (_) {
+        if (this._guest === g) this._all = true; // the list of rooms still works
+        this._draw();
+      }
+    }
     _t_rooms() {
       const rooms = this._c.rooms || [];
       const r = rooms[this._room];
+      const guest = !!this._c.rooms_card;
+      if (guest && !r && !(this._all && rooms.length)) {
+        return `<div class="rwrap" data-key="rwrap" style="height:${this._ht}px"><div class="rcard" data-key="rcard" data-leaf></div>${rooms.length ? `<button class="rall" data-key="rall" data-act="roomlist" data-v="1"><ha-icon data-leaf icon="mdi:view-grid-outline"></ha-icon>All devices</button>` : ""}</div>`;
+      }
       if (!r) {
-        return this._grid("rooms", rooms.map((x, i) => {
+        return (guest ? `<div class="rhead" data-key="rhead"><button data-act="roomlist" data-v=""><ha-icon data-leaf icon="mdi:chevron-left"></ha-icon>Back</button><strong>All devices</strong></div>` : "") + this._grid("rooms", rooms.map((x, i) => {
           const sw = (x.items || []).filter((it) => /^(light|fan|switch|humidifier)\./.test(it.entity));
           const on = sw.filter((it) => this._s(it.entity)?.state === "on").length;
           const busy = this._s(x.occupancy)?.state === "on";
           const bits = [this._degrees(x.temperature), busy ? "Occupied" : ""].filter(Boolean).join(", ");
           return `<button class="tile room" data-key="room-${i}" data-act="room" data-v="${i}"><ha-icon data-leaf icon="${x.icon || "mdi:door"}"></ha-icon><div><b>${esc(x.name)}</b><div class="line"><span class="sub">${bits}</span><span class="sub ${on ? "on" : ""}">${on ? `${on} on` : sw.length ? "All off" : ""}</span></div></div></button>`;
-        }), this._ht, { minW: 170, ratio: 1.6, maxH: 200 });
+        }), this._ht - (guest ? 60 + GAP : 0), { minW: 170, ratio: 1.6, maxH: 200 });
       }
       const lit = this._roomLights(r).length;
       const sure = lit && this._sure?.key === "roomoff";
