@@ -4,7 +4,7 @@
 (() => {
   // Starts Google's assistant (Gemini on current Android versions), already listening.
   const GOOGLE = "intent:#Intent;action=android.intent.action.VOICE_COMMAND;package=com.google.android.googlequicksearchbox;end";
-  const VERSION = "2026.12.14";
+  const VERSION = "2026.12.15";
 
   const esc = (v) =>
     String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
